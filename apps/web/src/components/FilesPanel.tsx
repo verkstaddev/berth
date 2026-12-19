@@ -113,7 +113,7 @@ export function FilesPanel({ workspaceId, onInsertPrompt }: FilesPanelProps) {
       return <div className="md file-markdown" data-testid="markdown-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(preview.text) }} />;
     }
     if (isPdfFile(preview.path) || preview.type === "application/pdf") {
-      return <iframe className="file-pdf" src={preview.url} title={`PDF preview of ${preview.path}`} data-testid="pdf-preview" />;
+      return <iframe className="file-pdf" src={preview.url} title={`PDF preview of ${preview.path}`} sandbox="" data-testid="pdf-preview" />;
     }
     if (isImageFile(preview.path) || preview.type.startsWith("image/")) {
       return <img className="file-image" src={preview.url} alt={`Preview of ${preview.path}`} data-testid="image-preview" />;
@@ -125,8 +125,8 @@ export function FilesPanel({ workspaceId, onInsertPrompt }: FilesPanelProps) {
       <div className="file-unknown">
         <Icon name="files" size={24} />
         <p>No inline preview for this file type ({preview.type || "unknown"}).</p>
-        <a className="btn btn-ghost btn-small" href={preview.url} download={preview.path.split("/").pop()}>
-          Download {preview.path.split("/").pop()}
+        <a className="btn btn-ghost btn-small" href={preview.url} download={preview.path.split(/[\\/]/).pop()}>
+          Download {preview.path.split(/[\\/]/).pop()}
         </a>
       </div>
     );

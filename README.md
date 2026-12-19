@@ -5,10 +5,12 @@
 [![CI](https://github.com/auzzybuilds/berth/actions/workflows/ci.yml/badge.svg)](https://github.com/auzzybuilds/berth/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node 24+](https://img.shields.io/badge/node-%3E%3D24-3c873a.svg)](https://nodejs.org/)
-[![Tests](https://img.shields.io/badge/vitest-439%20passing-2ea44f.svg)](#testing)
+[![Tests](https://img.shields.io/badge/vitest-442%20passing-2ea44f.svg)](#testing)
 [![Playwright](https://img.shields.io/badge/playwright-16%20passing-2ea44f.svg)](#testing)
 
 ![Berth dashboard at desktop width with three agents: one working, one needing input, one ready for review](docs/screenshots/dashboard-desktop.png)
+
+> **Demo media note:** the screenshots in `docs/screenshots/` and `docs/demo.mp4` were recorded with `pnpm demo` on an earlier UI revision. They show the same fake-agent flows; run `pnpm demo` to refresh them after UI changes. The design-mode pick confirmation and accessibility changes are newer than these recordings.
 
 [Watch the short demo](docs/demo.mp4) · [Review view](docs/screenshots/review-desktop.png) · [Phone dashboard](docs/screenshots/dashboard-mobile.png) · [Phone workspace](docs/screenshots/workspace-mobile.png)
 
@@ -65,11 +67,11 @@ One local server owns the state. It creates git worktrees, starts agent processe
 - Quick open (`Ctrl+K` / `Cmd+K`) jumps to any workspace or action.
 - Drag files or images from the Files tab into an agent prompt, or drop files from your computer; attachments are stored under `$BERTH_HOME/attachments`.
 - Preview Markdown, images, PDFs and source files inside the Files tab.
-- **Browser panel and design mode:** preview a local dev server through the server proxy, turn on design mode, click an element, and its selector, HTML and computed styles are copied into the agent prompt.
+- **Browser panel and design mode:** preview a local dev server through the server proxy, turn on design mode, click an element, then confirm the pick so its selector, HTML and computed styles are added to the agent prompt.
 
 ### Run anywhere
 
-- The server binds to `127.0.0.1` by default. Set `BERTH_TOKEN` to require a bearer token on the API, SSE, WebSocket and helper routes.
+- The server binds to `127.0.0.1` by default. Set `BERTH_TOKEN` to require a bearer token on the API, SSE and WebSocket routes. The design-mode helper is public because it contains no secrets; each preview load gets a random token that ties messages to that load.
 - Binding to a non-loopback address without a token is refused.
 - **Remote URL:** connect the web UI to any reachable Berth server from **Machines** or Quick open.
 - **SSH pairing:** `berth pair work ssh://you@host` opens an SSH tunnel, and `berth machines` lists paired machines. `berth --machine work status` runs a command against a paired machine. `berth --machine work open` works for URL machines; for SSH machines, start a tunnel (`ssh -N -L 4317:127.0.0.1:4317 <target>`) and open `http://127.0.0.1:4317/` yourself, or use `berth --url <url> status`.
@@ -98,12 +100,14 @@ One local server owns the state. It creates git worktrees, starts agent processe
 | Workspaces | `workspace create`, `list`, `show`, `run`, `diff`, `keep`, `drop`, `stop` |
 | Agents | `worker start` |
 | Orchestration | `orchestrate` |
-| Bots | `bot list`, `create`, `run`, `files`, `write` |
+| Review | `notes`, `note`, `send-notes`, `drafts`, `feedback`, `pr` |
+| Settings and usage | `settings show`, `settings tokens`, `usage` |
+| Bots | `bot list`, `create`, `pause`, `resume`, `delete`, `run`, `files`, `write` |
 | Automations | `schedule add`, `schedule list`, `trigger add`, `trigger list`, `automation run`, `automation remove` |
 | Remote | `pair`, `unpair`, `machines`, `--machine <name>` |
 | Misc | `open [--print-url]`, `plugins list`, `plugins install <folder>`, `themes` |
 
-Most commands accept `--json`. `berth open` opens the dashboard in your browser; `--print-url` prints the URL instead. Run `pnpm berth --help` for flags.
+Most commands accept `--json`. `berth open` opens the dashboard in your browser; `--print-url` prints the URL instead. Run `pnpm berth --help` for flags. Prefer the `BERTH_TOKEN` environment variable for `serve`; `serve --token` and `pair --token` put the value in shell history and process listings, so use them only on a trusted machine and clear shell history if needed.
 
 ### Usage and accounts
 
@@ -201,7 +205,7 @@ Environment variables (all optional):
 | `BERTH_HOME` | `~/.berth` | Data folder: SQLite DB, worktrees, bots, plugins, attachments, pairing file |
 | `BERTH_PORT` | `4317` | Server port |
 | `BERTH_HOST` | `127.0.0.1` | Bind address. Non-loopback requires `BERTH_TOKEN` |
-| `BERTH_TOKEN` | empty | Bearer token required on API, SSE, WebSocket and design-mode routes |
+| `BERTH_TOKEN` | empty | Bearer token required on API, SSE and WebSocket routes (the public design-mode helper uses a per-load token instead) |
 | `BERTH_CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API across origins. Same-origin always works; unlisted origins get 403 |
 | `BERTH_ALLOWED_HOSTS` | empty | Extra comma-separated hostnames allowed in the `Host` header for API and WebSocket requests. `localhost`, IP literals and `BERTH_ALLOWED_HOSTS` are trusted; other hostnames are refused to stop DNS-rebinding pages from reaching the API. |
 | `BERTH_TRUST_PROXY` | `0` | Set to `1` only behind a TLS-terminating reverse proxy so `X-Forwarded-Proto` is trusted for same-origin checks |
@@ -270,14 +274,14 @@ docs              plan, benchmark numbers, screenshots and demo video
 Full details and reporting instructions are in [SECURITY.md](SECURITY.md).
 
 - **Local-first.** Loopback bind by default; non-loopback without `BERTH_TOKEN` is refused by configuration.
-- **Bearer token.** Timing-safe comparison for API, SSE, WebSocket and design-mode routes. Tokens are never embedded in served HTML/JS.
+- **Bearer token.** Timing-safe comparison for API, SSE and WebSocket routes. Tokens are never embedded in served HTML/JS. The public design-mode helper carries no secrets and is bound to one preview load by a random per-load token.
 - **No wildcard CORS.** Same-origin requests work out of the box. A browser origin that is not the server's own origin gets 403 unless it is listed in `BERTH_CORS_ORIGINS`, so a random website cannot drive a local server or add agent commands. Allowed cross-origin calls still need the bearer token when one is set.
 - **Browser preview is local-only.** The preview proxy fetches only loopback or private-network targets, rejects credentials in URLs, and re-checks every redirect. Link-local metadata addresses and public IPs are refused.
 - **Webhook signatures.** GitHub (`X-Hub-Signature-256`), Slack (`v0` with replay window), Linear (`linear-signature`) and generic (`X-Berth-Signature`) are verified with timing-safe comparisons before work starts. A generic webhook for a bot accepts a signature made with the bot's secret or with a generic-webhook trigger's own signing secret.
 - **No shell injection from task text.** Agent commands are shell templates, but `{prompt}` is replaced with a shell-quoted value in an environment variable; task text, paths, notes and webhook fields are never concatenated into a command line. Git calls use argument arrays, never string commands.
 - **Worktree path guards.** Worktree paths are canonicalized and must be inside the expected worktree root, registered with git, and on a `berth/` branch. Drop and merge refuse anything else.
 - **Token handling.** GitHub/Linear tokens are stored locally, never returned by the API, and stripped from agent child environments along with `BERTH_TOKEN`.
-- **Browser preview.** URLs are fetched by the server and rendered in a sandboxed iframe without same-origin access. Design mode is off until you turn it on and only reports the element you click.
+- **Browser preview.** URLs are fetched by the server and rendered in a sandboxed iframe without same-origin access. Design mode is off until you turn it on. Because the previewed page is untrusted, every pick is held for your confirmation before it reaches the prompt; a script in the page can suggest a pick but cannot insert text without your click.
 
 ## Testing
 
@@ -285,29 +289,29 @@ Full details and reporting instructions are in [SECURITY.md](SECURITY.md).
 pnpm typecheck
 pnpm lint
 pnpm build
-pnpm test          # 439 Vitest tests in 17 files
+pnpm test          # 442 Vitest tests in 17 files
 pnpm test:e2e      # 16 Playwright tests (run pnpm build first)
 pnpm demo          # records docs/demo.mp4 and refreshes screenshots
 pnpm benchmark     # writes docs/BENCHMARKS.md
 ```
 
-- **Vitest (439 tests):** core helpers and real temporary git repositories (39 git tests), server API and lifecycle with a fake agent and temp `BERTH_HOME`, bots and automations with fake signed payloads, integrations against local mock GitHub/Linear HTTP servers, auth, streams, usage, machines, plugins, doctor; CLI tests against a real in-process server; web tests for formatting, layout operations, Markdown escaping/XSS safety, themes and design-pick formatting.
-- **Playwright (16 tests):** starting an agent from the UI and watching output live, needs-you alert and reply, idle timeout, diff with line note sent back to the agent, drafts, file previews, terminal sharing the session, design mode into the chat prompt, keep branch, keep and merge, drop, orchestration report, bots and automations, integrations/settings/machines empty states, usage, auth gate, phone-width flows, PWA manifest/service worker/icons, and screenshot capture.
+- **Vitest (442 tests):** core helpers and real temporary git repositories (39 git tests), server API and lifecycle with a fake agent and temp `BERTH_HOME`, bots and automations with fake signed payloads, integrations against local mock GitHub/Linear HTTP servers, auth, streams, usage, machines, plugins, doctor; CLI tests against a real in-process server; web tests for formatting, layout operations, Markdown escaping/XSS safety, themes and design-pick formatting.
+- **Playwright (16 tests):** starting an agent from the UI and watching output live, needs-you alert and reply, idle timeout, diff with line note sent back to the agent, drafts, file previews, terminal sharing the session, design mode pick confirmed into the chat prompt, keep branch, keep and merge, drop, orchestration report, bots and automations, integrations/settings/machines empty states, usage, auth gate, phone-width flows, PWA manifest/service worker/icons, and screenshot capture.
 - Tests use real temporary git repos, temporary data folders and the deterministic fake agent. No live tokens, SSH connections or external network calls are needed.
 - CI (`.github/workflows/ci.yml`) runs typecheck, lint, build and tests; `cargo check` for the Tauri shell on Ubuntu 24.04 with the required system packages; and Playwright on Chromium.
 
 ## Measured numbers
 
-From `pnpm benchmark` on a shared Linux cloud container (Node v24.22.1, 2 vCPU): see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for notes and the exact method.
+From `pnpm benchmark` on a shared Linux cloud container (Node v24.22.1, 4 vCPU): see [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for notes and the exact method.
 
 | Measurement | Result |
 | --- | --- |
-| Cold server start (SQLite + HTTP bind), median of 5 | 39 ms (range 32.4–156.5 ms) |
-| `GET /api/workspaces` with 10 idle workspaces, 200 requests | median 48.9 ms, p95 74.7 ms |
-| Fleet of 8 fake agents started at once, create to all in review | 982.5 ms total (122.8 ms per workspace) |
-| `GET /api/workspaces/:id/diff` for a 10-file added diff, 30 requests | median 52.6 ms, p95 77.2 ms |
-| Web app JavaScript bundle | 620.4 KB raw, 172.3 KB gzip |
-| Web app CSS bundle | 54.1 KB raw, 11.3 KB gzip |
+| Cold server start (SQLite + HTTP bind), median of 5 | 32 ms (range 28.7–92.6 ms) |
+| `GET /api/workspaces` with 10 idle workspaces, 200 requests | median 48.8 ms, p95 88.5 ms |
+| Fleet of 8 fake agents at once, create to all in review | 872.9 ms total, 109.1 ms per workspace |
+| `GET /api/workspaces/:id/diff` for a 10-file added diff, 30 requests | median 56.3 ms, p95 79 ms |
+| Web app JavaScript bundle (index-BH7BtvEe.js) | 630 KB raw, 174.8 KB gzip |
+| Web app CSS bundle (index-CmCN0IKv.css) | 55.3 KB raw, 11.5 KB gzip |
 
 These are rough figures from one shared VM, not tuned benchmarks. Re-run the script on your own hardware for numbers that apply to you.
 
@@ -322,8 +326,8 @@ These are rough figures from one shared VM, not tuned benchmarks. Re-run the scr
 - **Auto-PR requires setup.** Opening a PR needs a GitHub token in Settings (or `GITHUB_TOKEN`) and a GitHub `origin` remote. Otherwise bot runs finish with a note and keep the workspace for review.
 - **Usage parsing is best-effort and literal.** Only the documented line formats are recognized. If an agent changes its output format or prints nothing, Berth shows Unknown. Berth does not compute account-wide spend.
 - **Orchestrator depends on the agent.** The coordinator must return the requested JSON plan. Real agents usually comply with the prompt, but Berth validates and reports failures rather than guessing a plan.
-- **Web bundle is not code-split.** React, xterm and the UI ship as one ~620 KB bundle (~172 KB gzip).
-- **Workspace list cost grows with active workspaces.** Each list request computes a diff summary for every active workspace (~49 ms median with 10 idle workspaces in the shared VM above).
+- **Web bundle is not code-split.** React, xterm and the UI ship as one ~630 KB bundle (~175 KB gzip).
+- **Workspace list cost grows with active workspaces.** Each list request computes a diff summary for every active workspace (~40 ms median with 10 idle workspaces in the shared VM above).
 - **Desktop shell is checked, not shipped.** CI runs `cargo check`; there are no signed installers, notarization, auto-update, or installed-desktop end-to-end tests. The app also runs fine in a plain browser without the shell.
 - **Platform testing.** Automated tests run on Linux. macOS and Windows are expected to work (the shell helpers handle PowerShell, git calls use argv arrays, Windows process tree killing uses `taskkill`), but are not covered by CI in this release.
 - **No database migrations yet.** The SQLite schema is created on first start for version 0.1.0; there is no migration framework for older databases.

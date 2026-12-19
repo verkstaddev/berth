@@ -1,15 +1,15 @@
 # Measured numbers
 
-Measured with `pnpm benchmark` on Linux 7.0.0-38-generic x64 with Node v24.22.1, 2 vCPU (AMD Ryzen 7 3800X 8-Core Processor). This is a shared cloud container, not a tuned benchmark machine; treat these as rough figures and re-run the script on your own hardware.
+Measured with `pnpm benchmark` on Linux 7.0.0-38-generic x64 with Node v24.22.1, 4 vCPU (AMD Ryzen 7 3800X 8-Core Processor). This is a shared cloud container, not a tuned benchmark machine; treat these as rough figures and re-run the script on your own hardware.
 
 | Measurement | Result |
 | --- | --- |
-| Cold server start (SQLite + HTTP bind), median of 5 | 39 ms (range 32.4–156.5 ms) |
-| `GET /api/workspaces` with 10 idle workspaces, 200 requests | median 48.9 ms, p95 74.7 ms |
-| Fleet of 8 fake agents at once, create to all in review | 982.5 ms total, 122.8 ms per workspace |
-| `GET /api/workspaces/:id/diff` for a 10-file added diff, 30 requests | median 52.6 ms, p95 77.2 ms |
-| Web app JavaScript bundle (index-DTrfXkWJ.js) | 620.4 KB raw, 172.3 KB gzip |
-| Web app CSS bundle (index-b7FqRO4J.css) | 54.1 KB raw, 11.3 KB gzip |
+| Cold server start (SQLite + HTTP bind), median of 5 | 32 ms (range 28.7–92.6 ms) |
+| `GET /api/workspaces` with 10 idle workspaces, 200 requests | median 48.8 ms, p95 88.5 ms |
+| Fleet of 8 fake agents at once, create to all in review | 872.9 ms total, 109.1 ms per workspace |
+| `GET /api/workspaces/:id/diff` for a 10-file added diff, 30 requests | median 56.3 ms, p95 79 ms |
+| Web app JavaScript bundle (index-BH7BtvEe.js) | 630 KB raw, 174.8 KB gzip |
+| Web app CSS bundle (index-CmCN0IKv.css) | 55.3 KB raw, 11.5 KB gzip |
 
 ## Notes
 

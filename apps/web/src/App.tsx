@@ -297,6 +297,15 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sidebarOpen]);
+
   const activeWorkspace = route.workspaceId ? (workspaces.find((workspace) => workspace.id === route.workspaceId) ?? null) : null;
   const activeRouteMissing = Boolean(route.workspaceId && loaded && !activeWorkspace && !loadError);
 
@@ -402,7 +411,14 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <button type="button" className="icon-btn mobile-menu" aria-label="Open sidebar" onClick={() => setSidebarOpen(true)}>
+        <button
+          type="button"
+          className="icon-btn mobile-menu"
+          aria-label={sidebarOpen ? "Close sidebar" : "Open sidebar"}
+          aria-expanded={sidebarOpen}
+          aria-controls="sidebar"
+          onClick={() => setSidebarOpen((current) => !current)}
+        >
           <Icon name="menu" size={19} />
         </button>
         <button type="button" className="brand" onClick={() => navigate(null, "fleet")} aria-label="Berth home">
@@ -416,20 +432,20 @@ export default function App() {
         </button>
         <div className="topbar-spacer" />
         <div className="topbar-actions">
-          <button type="button" className="top-btn" onClick={() => setMachinesOpen(true)} title="Connected machines">
+          <button type="button" className="top-btn" onClick={() => setMachinesOpen(true)} title="Connected machines" aria-label="Connected machines">
             <Icon name="server" size={15} />
             <span className="top-btn-label">{connection.label}</span>
             <span className={`conn-dot ${connection.remote ? "is-remote" : ""}`} />
           </button>
-          <button type="button" className="top-btn" onClick={() => setIssuesOpen(true)} title="Issues and pull requests">
+          <button type="button" className="top-btn" onClick={() => setIssuesOpen(true)} title="Issues and pull requests" aria-label="Issues and pull requests">
             <Icon name="plug" size={15} />
             <span className="top-btn-label">Issues &amp; PRs</span>
           </button>
-          <button type="button" className="top-btn" onClick={() => navigate(null, "bots")} title="Bots and automations">
+          <button type="button" className="top-btn" onClick={() => navigate(null, "bots")} title="Bots and automations" aria-label="Bots and automations">
             <Icon name="bot" size={15} />
             <span className="top-btn-label">Bots</span>
           </button>
-          <button type="button" className="top-btn" onClick={() => setUsageOpen(true)} title="Usage">
+          <button type="button" className="top-btn" aria-label="Usage" onClick={() => setUsageOpen(true)} title="Usage">
             <Icon name="usage" size={15} />
             <span className="top-btn-label">Usage</span>
           </button>

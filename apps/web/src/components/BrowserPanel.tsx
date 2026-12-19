@@ -60,14 +60,17 @@ export function BrowserPanel({ onInsertPrompt }: BrowserPanelProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingPick, setPendingPick] = useState<DesignPick | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const designRef = useRef(design);
+  const tokenRef = useRef("");
   useEffect(() => {
     designRef.current = design;
   }, [design]);
 
   const sendDesignMode = (enabled: boolean): void => {
-    frameRef.current?.contentWindow?.postMessage({ type: "berth:design-mode", enabled }, "*");
+    if (!tokenRef.current) return;
+    frameRef.current?.contentWindow?.postMessage({ type: "berth:design-mode", enabled, token: tokenRef.current }, "*");
   };
 
   useEffect(() => {
@@ -75,10 +78,13 @@ export function BrowserPanel({ onInsertPrompt }: BrowserPanelProps) {
       if (!frameRef.current || event.source !== frameRef.current.contentWindow) return;
       // Only accept picks while design mode is on, so page scripts cannot inject text at will.
       if (!designRef.current) return;
-      const data = event.data as { type?: string; payload?: DesignPick };
+      const data = event.data as { type?: string; token?: string; payload?: DesignPick };
+      // Require the per-load token so content from another page cannot forge a pick.
+      if (!tokenRef.current || data?.token !== tokenRef.current) return;
       if (data?.type !== "berth:design-pick" || !data.payload) return;
-      onInsertPrompt(`${formatDesignPick(data.payload)}\n`);
-      setNotice("Element selector, HTML and styles were added to the chat prompt.");
+      // Previewed pages are untrusted. Hold the pick until the user confirms it.
+      setPendingPick(data.payload);
+      setNotice("A picked element is ready. Insert it into the prompt or discard it.");
     };
     window.addEventListener("message", listener);
     return () => window.removeEventListener("message", listener);
@@ -97,12 +103,16 @@ export function BrowserPanel({ onInsertPrompt }: BrowserPanelProps) {
     setLoading(true);
     setError(null);
     setNotice(null);
+    setPendingPick(null);
     setDesign(false);
     try {
-      const result = await api<{ html: string; url: string }>(`/api/browser/preview?url=${encodeURIComponent(target)}`);
+      const result = await api<{ html: string; url: string; token: string }>(`/api/browser/preview?url=${encodeURIComponent(target)}`);
+      tokenRef.current = result.token;
       setHtml(result.html);
       setLoadedUrl(result.url);
     } catch (cause) {
+      tokenRef.current = "";
+      setPendingPick(null);
       setHtml("");
       setLoadedUrl("");
       setError(cause instanceof Error ? cause.message : "Could not load the preview");
@@ -156,6 +166,31 @@ export function BrowserPanel({ onInsertPrompt }: BrowserPanelProps) {
         <div className="panel-notice" role="status">
           <Icon name="check" size={15} />
           {notice}
+        </div>
+      )}
+      {pendingPick && (
+        <div className="panel-notice" role="status">
+          <button
+            type="button"
+            className="btn btn-primary btn-small"
+            onClick={() => {
+              onInsertPrompt(`${formatDesignPick(pendingPick)}\n`);
+              setPendingPick(null);
+              setNotice("Element selector, HTML and styles were added to the chat prompt.");
+            }}
+          >
+            Insert into prompt
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            onClick={() => {
+              setPendingPick(null);
+              setNotice(null);
+            }}
+          >
+            Discard
+          </button>
         </div>
       )}
       {!html && !loading && (

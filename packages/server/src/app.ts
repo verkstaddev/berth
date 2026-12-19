@@ -1,5 +1,6 @@
 import dns from "node:dns/promises";
 import fs from "node:fs";
+import { randomBytes } from "node:crypto";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -558,7 +559,7 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
   });
 
   // Webhooks -----------------------------------------------------------------
-  app.post("/api/webhooks/:provider/:botId", async (request, reply) => {
+  app.post("/api/webhooks/:provider/:botId", { bodyLimit: 1_000_000 }, async (request, reply) => {
     const { provider, botId } = paramsOf(request);
     const headers = request.headers as Record<string, string | string[] | undefined>;
     const raw = rawBodyOf(request);
@@ -739,12 +740,14 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     const finalUrl = currentUrl.toString();
     const origin = `${requestProtocol(request, config.trustProxy)}://${request.headers.host ?? "127.0.0.1"}`;
     const base = `<base href="${escapeAttr(finalUrl)}">`;
-    const script = `<script src="${escapeAttr(origin)}/design-mode.js"></script>`;
+    // A fresh token per preview load ties design picks to the page Berth injected into.
+    const token = randomBytes(16).toString("hex");
+    const script = `<script src="${escapeAttr(origin)}/design-mode.js" data-berth-token="${token}"></script>`;
     if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (match) => `${match}\n${base}`);
     else html = `${base}\n${html}`;
     if (/<\/body>/i.test(html)) html = html.replace(/<\/body>/i, `${script}\n</body>`);
     else html = `${html}\n${script}`;
-    return { html, url: finalUrl };
+    return { html, url: finalUrl, token };
   });
 
   // Server-sent events -------------------------------------------------------
@@ -757,6 +760,8 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
       "X-Accel-Buffering": "no",
     });
     const send = (event: unknown): void => {
+      // Clients only need the latest refresh signal; drop events for a very slow reader instead of growing memory.
+      if (reply.raw.writableLength > 1_000_000) return;
       reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
     };
     send({ type: "hello", version: VERSION, time: new Date().toISOString() });
@@ -803,7 +808,7 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     socket.send(JSON.stringify({ type: "status", running: workspaces.sessions.isRunning(sessionId) }));
     const offOutput = bus.onType("output", (event) => {
       if (event.sessionId !== sessionId) return;
-      if (socket.readyState === 1) socket.send(JSON.stringify({ type: "output", data: event.chunk }));
+      if (socket.readyState === 1 && socket.bufferedAmount < 1_000_000) socket.send(JSON.stringify({ type: "output", data: event.chunk }));
     });
     const offSession = bus.onType("session", (event) => {
       const updated = event.session as { id: string; status: string };
@@ -840,6 +845,8 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     if (!fs.existsSync(file)) throw new NotFoundError("design-mode.js not found");
     reply.header("Content-Type", "text/javascript; charset=utf-8");
     reply.header("Cache-Control", "public, max-age=300");
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Referrer-Policy", "no-referrer");
     return reply.send(fs.readFileSync(file, "utf8"));
   });
 

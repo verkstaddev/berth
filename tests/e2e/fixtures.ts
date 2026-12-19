@@ -7,8 +7,6 @@ import { test as base, expect } from "@playwright/test";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(here, "../..");
-export const docsDir = path.join(repoRoot, "docs");
-export const screenshotsDir = path.join(docsDir, "screenshots");
 
 export interface TestApp {
   root: string;

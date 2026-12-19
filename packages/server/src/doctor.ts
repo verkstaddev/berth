@@ -163,6 +163,11 @@ export class DoctorService {
         const isMergeTemp = name.startsWith(".merge-");
         const isOrphan = !activeIds.has(name);
         if (!isMergeTemp && !isOrphan) continue;
+        // A keep merge in progress owns its temporary worktree; never remove it underneath it.
+        if (isMergeTemp && this.workspaces.hasActiveOperation()) {
+          skipped.push(`${candidate}: keep or drop in progress`);
+          continue;
+        }
         if (!fs.existsSync(candidate)) {
           cleaned.push(`pruned missing entry ${candidate}`);
           continue;

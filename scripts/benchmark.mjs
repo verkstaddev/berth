@@ -10,7 +10,19 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { createBerthServer } = await import(path.join(root, "packages/server/dist/index.js"));
 
+if (!fs.existsSync(path.join(root, "apps/web/dist")) || !fs.existsSync(path.join(root, "packages/server/dist/index.js"))) {
+  console.error("Build first: pnpm build && pnpm benchmark");
+  process.exit(1);
+}
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "berth-bench-"));
+process.on("exit", () => {
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  } catch {
+    // Best-effort cleanup of the temporary benchmark folder.
+  }
+});
 const repo = path.join(tmp, "repo");
 fs.mkdirSync(repo, { recursive: true });
 const git = (...args) => execFileSync("git", args, { cwd: repo, stdio: "pipe" });
@@ -43,7 +55,6 @@ for (let i = 0; i < 5; i += 1) {
   starts.push(now() - t0);
   await server.app.close();
 }
-fs.rmSync(path.join(tmp, "starts"), { recursive: true, force: true });
 
 // Main server for the rest of the measurements.
 const home = path.join(tmp, "home");

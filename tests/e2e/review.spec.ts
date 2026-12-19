@@ -128,7 +128,9 @@ test.describe("review, files, terminal and browser", () => {
       await page.getByRole("button", { name: /Design mode/ }).click();
       await expect(page.getByRole("button", { name: "Design mode: on" })).toBeVisible();
       await frame.locator("#target").click();
-      // The pick switches the pane to Chat and fills the composer with the pick.
+      // Previewed pages are untrusted, so the pick waits for explicit confirmation.
+      await page.getByRole("button", { name: "Insert into prompt" }).click();
+      // The confirmed pick switches the pane to Chat and fills the composer.
       const composer = page.getByLabel("Message the agent");
       await expect(composer).toHaveValue(/Design pick from the browser preview/);
       await expect(composer).toHaveValue(/Selector: #target/);

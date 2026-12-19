@@ -18,7 +18,7 @@ tests/e2e       Playwright flows, screenshots and demo recording
 
 - SQLite (`node:sqlite`, no native package) stores projects, workspaces, sessions, messages, output chunks, review notes, bots, automations, orchestrations, usage snapshots and settings.
 - State lives in `BERTH_HOME` (default `~/.berth`). Worktrees live in `$BERTH_HOME/worktrees/<workspace-id>` and use branches named `berth/<workspace-id>`.
-- The server spawns an agent through a shell command template. `{prompt}` is replaced with a shell-quoted argument, so task text is data, not shell syntax. Output is streamed over WebSocket and SSE and persisted to SQLite.
+- The server spawns an agent through a shell command template. Task text is passed to the agent through an environment variable, and `{prompt}` is replaced with a shell-quoted reference to it, so task text is data, not shell syntax. Output is streamed over WebSocket and SSE and persisted to SQLite.
 - A session keeps one process and one transcript. Chat and terminal tabs read the same session, so switching views does not reset state.
 - Workspace states: `idle`, `working`, `needs_input`, `review`, `kept`, `dropped`.
 - Needs-input rules: the markers `[berth:needs-input]` or `[berth:question]`, a line that is a question (ends with `?`, at least three words), the idle timeout with no output, a non-zero exit, or server restart while a process was running.

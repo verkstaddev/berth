@@ -34,8 +34,9 @@ covered by tests:
 - **Loopback by default.** The server binds to `127.0.0.1` unless
   `BERTH_HOST` says otherwise. Binding to a non-loopback address without
   `BERTH_TOKEN` is refused by the server configuration.
-- **Bearer token.** When `BERTH_TOKEN` is set, API routes, the SSE stream,
-  WebSocket sessions and the design-mode helper require a bearer token. HTTP
+- **Bearer token.** When `BERTH_TOKEN` is set, API routes, the SSE stream and
+  WebSocket sessions require a bearer token. The design-mode helper is public
+  and carries no secrets; each preview load gets a random per-load token. HTTP
   routes and SSE use `Authorization: Bearer <token>`; WebSocket sessions accept
   the same header or a `token` query parameter because browser WebSocket clients
   cannot set headers. Comparisons are timing-safe. The token is never embedded
@@ -69,8 +70,13 @@ covered by tests:
   child environment).
 - **Design mode** injects a small read-only helper script into the previewed
   page. It only reports the clicked element's selector, HTML and computed
-  styles to the Berth parent window when design mode is explicitly turned on.
-  The preview iframe is sandboxed without same-origin access.
+  styles to the Berth parent window when design mode is explicitly turned on
+  and the message carries the random token for that preview load. Only
+  trusted clicks are accepted, the parent checks the message source and
+  token, and the user must confirm each pick before it enters the prompt.
+  Scripts in the previewed page can read the token, so the confirmation
+  click is the trust boundary. The preview iframe is sandboxed without
+  same-origin access.
 
 ## Known limitations relevant to security
 

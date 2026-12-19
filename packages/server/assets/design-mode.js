@@ -1,6 +1,12 @@
 (function () {
   "use strict";
   var enabled = false;
+  var token = "";
+  try {
+    token = (document.currentScript && document.currentScript.getAttribute("data-berth-token")) || "";
+  } catch {
+    token = "";
+  }
   var highlighted = null;
   var previousOutline = "";
   var previousOutlineOffset = "";
@@ -63,7 +69,10 @@
 
   window.addEventListener("message", function (event) {
     var data = event.data || {};
-    if (data.type === "berth:design-mode") setEnabled(data.enabled);
+    // Only the embedding Berth window may toggle design mode, and only for this page load.
+    if (!token || event.source !== window.parent) return;
+    if (data.type !== "berth:design-mode" || data.token !== token) return;
+    setEnabled(data.enabled);
   });
 
   document.addEventListener(
@@ -93,7 +102,7 @@
   document.addEventListener(
     "click",
     function (event) {
-      if (!enabled || !(event.target instanceof Element)) return;
+      if (!enabled || !event.isTrusted || !(event.target instanceof Element)) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
@@ -101,6 +110,7 @@
       window.parent.postMessage(
         {
           type: "berth:design-pick",
+          token: token,
           payload: {
             selector: selectorFor(element),
             html: element.outerHTML.slice(0, 4000),

@@ -211,7 +211,7 @@ export function ChatPanel({ workspace, agents, agentId, onAgentChange, detail, l
             {attachments.map((path) => (
               <span className="attachment-chip" key={path} title={path}>
                 <Icon name="files" size={12} />
-                {path.split("/").pop()}
+                {path.split(/[\\/]/).pop()}
                 <button type="button" aria-label={`Remove attachment ${path}`} onClick={() => setAttachments((current) => current.filter((entry) => entry !== path))}>
                   <Icon name="x" size={11} />
                 </button>
@@ -228,7 +228,7 @@ export function ChatPanel({ workspace, agents, agentId, onAgentChange, detail, l
           rows={3}
           aria-label="Message the agent"
         />
-        {error && <div className="form-error">{error}</div>}
+        {error && <div className="form-error" role="alert">{error}</div>}
         <div className="composer-row">
           <label className="composer-agent">
             <span>Agent</span>

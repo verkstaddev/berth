@@ -3,6 +3,14 @@
 All notable changes to Berth are recorded here. The project follows
 [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
+## Unreleased
+
+- CLI: `bot pause`, `bot resume`, `bot delete`, `workspace notes`, `workspace note`, `workspace send-notes`, `workspace drafts`, `workspace feedback`, `workspace pr`, `settings show`, `settings tokens`, and `usage`.
+- Design mode now uses a per-preview-load token and holds each pick for explicit confirmation, because previewed pages are untrusted.
+- Security: GitHub push tokens are passed through git environment config instead of argv; plugin install is atomic and rejects symbolic links; doctor cleanup skips temporary merge worktrees while a keep or drop is running; bot webhook bodies are limited to 1 MB; `/design-mode.js` sends `nosniff` and `Referrer-Policy`; PDF previews are sandboxed.
+- Reliability: SSE and WebSocket output apply backpressure limits; bot `MEMORY.md` appends respect the 100 KB cap; `ModalShell` keeps focus stable across parent re-renders; attachment and preview names handle Windows paths.
+- Docs: test count, benchmark bundle figures, CLI tables, security notes, and audit rounds 12-20.
+
 ## [0.1.0] - 2026-12-19
 
 First public release.

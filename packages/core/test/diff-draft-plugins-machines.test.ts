@@ -416,6 +416,18 @@ describe("plugin manifests and themes", () => {
     expect(readPlugins(pluginsDir).plugins).toHaveLength(1);
   });
 
+  it("rejects plugins that contain symbolic links", () => {
+    const dir = tmpDir();
+    const source = path.join(dir, "source");
+    const pluginsDir = path.join(dir, "plugins");
+    fs.mkdirSync(source, { recursive: true });
+    fs.writeFileSync(path.join(source, "manifest.json"), JSON.stringify({ id: "sym-theme", name: "Sym", version: "1.0.0", type: "theme", theme: { colors: { bg: "#123456" } } }));
+    fs.writeFileSync(path.join(dir, "outside.txt"), "secret");
+    fs.symlinkSync(path.join(dir, "outside.txt"), path.join(source, "link.txt"));
+    expect(() => installPlugin(source, pluginsDir)).toThrow(/symbolic link/);
+    expect(fs.existsSync(path.join(pluginsDir, "sym-theme"))).toBe(false);
+  });
+
   it("rejects bad plugin sources and leaves an installed copy untouched on failure", () => {
     const dir = tmpDir();
     const pluginsDir = path.join(dir, "plugins");

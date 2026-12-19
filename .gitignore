@@ -13,3 +13,10 @@ apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
 apps/web/dev-dist/
 *.log
+.berth/
+*.db
+*.db-wal
+*.db-shm
+machines.json
+attachments/
+desktop-server.log

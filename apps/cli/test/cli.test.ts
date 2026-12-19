@@ -501,6 +501,21 @@ describe("bots and bot files", () => {
     await sleep(800);
   }, 30_000);
 
+  it("pauses, resumes and deletes a bot through the CLI", async () => {
+    const { bot } = await createBotViaApi("CLI Pause Bot");
+    const paused = await cli(["bot", "pause", bot.id, "--json"]);
+    expect(paused.code).toBe(0);
+    expect(paused.json.bot.enabled).toBe(0);
+    const resumed = await cli(["bot", "resume", bot.id, "--json"]);
+    expect(resumed.code).toBe(0);
+    expect(resumed.json.bot.enabled).toBe(1);
+    const removed = await cli(["bot", "delete", bot.id]);
+    expect(removed.code).toBe(0);
+    expect(removed.stdout).toContain("Deleted bot");
+    const listed = await cli(["bot", "list", "--json"]);
+    expect(listed.json.bots.some((entry: any) => entry.id === bot.id)).toBe(false);
+  });
+
   it("lists bots and runs for a newly created bot through the API", async () => {
     const bot = await createBotViaApi("API Listing Bot");
     const listing = await api<{ bots: any[]; runs: any[] }>("GET", "/api/bots");
@@ -591,7 +606,8 @@ describe("schedules, triggers and automation commands", () => {
 
     const run = await cli(["automation", "run", automationId, "--wait", "--timeout", "20000", "--json"]);
     expect(run.code).toBe(0);
-    expect(run.json.run.status).toBe("running");
+    // The fake agent can finish before --wait returns, so either settled status is valid.
+    expect(["running", "completed"]).toContain(run.json.run.status);
     expect(run.json.run.workspace_id).toBeTruthy();
     expect(run.json.workspace).toBeTruthy();
     expect(run.json.workspace.state).not.toBe("working");
@@ -733,6 +749,24 @@ describe("pairing, machines and open", () => {
     const viaUrl = await cli(["--url", base, "status", "--json"], { BERTH_HOME: freshHome("urlflag") });
     expect(viaUrl.code).toBe(0);
     expect(Array.isArray(viaUrl.json.workspaces)).toBe(true);
+  });
+
+  it("shows and updates settings and reports usage", async () => {
+    const localHome = freshHome("settings");
+    const envLocal = { BERTH_HOME: localHome };
+    const initial = await cli(["--url", base, "settings", "show", "--json"], envLocal);
+    expect(initial.code).toBe(0);
+    expect(initial.json.github.configured).toBe(false);
+    const saved = await cli(["--url", base, "settings", "tokens", "--github-token", "ghp_cli_test", "--json"], envLocal);
+    expect(saved.code).toBe(0);
+    expect(saved.json.github.configured).toBe(true);
+    const shown = await cli(["--url", base, "settings", "show"], envLocal);
+    expect(shown.stdout).toContain("GitHub token: set");
+    const cleared = await cli(["--url", base, "settings", "tokens", "--github-token", "", "--json"], envLocal);
+    expect(cleared.json.github.configured).toBe(false);
+    const usage = await cli(["--url", base, "usage", "--json"], envLocal);
+    expect(usage.code).toBe(0);
+    expect(Array.isArray(usage.json.items)).toBe(true);
   });
 
   it("rejects invalid pairing targets", async () => {

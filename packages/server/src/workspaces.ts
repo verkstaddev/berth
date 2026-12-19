@@ -128,6 +128,11 @@ function errorMessage(error: unknown): string {
 export class WorkspaceService {
   private readonly busyWorkspaces = new Set<string>();
   readonly sessions: SessionManager;
+
+  /** True while any keep or drop operation is in progress. */
+  hasActiveOperation(): boolean {
+    return this.busyWorkspaces.size > 0;
+  }
   integrations: GitHubIntegration | null = null;
 
   constructor(
@@ -401,7 +406,8 @@ export class WorkspaceService {
   }
 
   async createWorkspace(input: CreateWorkspaceInput): Promise<WorkspaceView> {
-    if (typeof input.projectId !== "string" || !input.projectId.trim()) throw new AppError(400, "projectId is required");
+    if (input.projectId === undefined || input.projectId === null || input.projectId === "") throw new NotFoundError("Project not found");
+    if (typeof input.projectId !== "string" || !input.projectId.trim()) throw new AppError(400, "projectId must be a string");
     const project = this.getProject(input.projectId);
     const task = (asString(input.task, "task", { max: 8000 }) ?? "").trim();
     const title = (asString(input.title, "title", { max: 120 }) ?? firstLine(task, 80) ?? "").trim() || "Untitled workspace";

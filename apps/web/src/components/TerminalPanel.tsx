@@ -126,7 +126,7 @@ export function TerminalPanel({ sessionId, sessionTitle }: TerminalPanelProps) {
         <span className="terminal-title">{sessionTitle ?? "Session"} · raw output</span>
         <span className="terminal-state">{running ? "agent running" : connected ? "connected · idle" : "disconnected"}</span>
       </div>
-      {error && <div className="form-error terminal-error">{error}</div>}
+      {error && <div className="form-error terminal-error" role="alert">{error}</div>}
       <div className="terminal-host" ref={hostRef} data-testid="terminal-host" />
       <div className="terminal-note">
         Keyboard input goes to the agent's stdin. Berth runs agents without a pseudo-terminal, so full-screen TUI apps may not draw their interface here; chat input always works.

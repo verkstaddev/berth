@@ -368,7 +368,22 @@ export function WorkspaceView({ workspace, agents, connectionLabel, onWorkspaceU
               <Icon name="plus" size={14} />
             </button>
             {addMenu === pane.id && (
-              <div className="tab-menu" role="menu">
+              <div
+                className="tab-menu"
+                role="menu"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setAddMenu(null);
+                    return;
+                  }
+                  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+                  event.preventDefault();
+                  const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+                  const current = items.indexOf(document.activeElement as HTMLElement);
+                  const next = event.key === "ArrowDown" ? (current + 1) % items.length : (current - 1 + items.length) % items.length;
+                  items[next]?.focus();
+                }}
+              >
                 <div className="tab-menu-label">Open in this pane</div>
                 {TAB_KINDS.map((kind) => (
                   <button
@@ -429,9 +444,22 @@ export function WorkspaceView({ workspace, agents, connectionLabel, onWorkspaceU
         <div
           className={`pane-resizer resizer-${node.direction}`}
           role="separator"
+          tabIndex={0}
+          aria-valuemin={10}
+          aria-valuemax={90}
+          aria-valuenow={Math.round(node.ratio * 100)}
           aria-orientation={node.direction === "row" ? "vertical" : "horizontal"}
           aria-label="Resize panes"
           onPointerDown={(event) => startResize(event, node.id)}
+          onKeyDown={(event) => {
+            const decrease = node.direction === "row" ? "ArrowLeft" : "ArrowUp";
+            const increase = node.direction === "row" ? "ArrowRight" : "ArrowDown";
+            if (event.key !== decrease && event.key !== increase) return;
+            event.preventDefault();
+            const delta = event.key === increase ? 0.05 : -0.05;
+            const next = Math.min(0.9, Math.max(0.1, Number((node.ratio + delta).toFixed(2))));
+            setLayout((current) => setSplitRatio(current, node.id, next));
+          }}
         />
         <div className="pane-slot" style={{ flexBasis: `${(1 - node.ratio) * 100}%` }}>
           {renderNode(node.second)}
@@ -439,6 +467,15 @@ export function WorkspaceView({ workspace, agents, connectionLabel, onWorkspaceU
       </div>
     );
   };
+
+  useEffect(() => {
+    if (!prOpen) return undefined;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape" && !prSubmitting) setPrOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [prOpen, prSubmitting]);
 
   const closed = isClosedState(workspace.state);
   return (
@@ -562,7 +599,7 @@ export function WorkspaceView({ workspace, agents, connectionLabel, onWorkspaceU
                 </label>
               </>
             )}
-            {prError && <div className="form-error">{prError}</div>}
+            {prError && <div className="form-error" role="alert">{prError}</div>}
             <div className="modal-actions">
               <button type="button" className="btn btn-ghost" onClick={() => setPrOpen(false)} disabled={prSubmitting}>
                 Cancel

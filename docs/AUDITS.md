@@ -4,7 +4,28 @@ Berth was reviewed in 20 sequential audit rounds before release. Each round was 
 
 | Round | Spec | Design | Correctness | Quality | Main outcome |
 | --- | --- | --- | --- | --- | --- |
+_Scores for rounds 2–13 were not recorded in this log; “—” means not recorded._
+
 | 1 | 7 | 4 | 5 | 6 | Closed wildcard CORS, restricted preview proxy, wired agent plugins, fixed GitHub API endpoints, desktop graceful stop, docs copy |
+| 2 | — | — | — | — | Worktree/file safety, git edge cases, webhook and bot hardening |
+| 3 | — | — | — | — | Auth, streaming, persistence and lifecycle fixes |
+| 4 | — | — | — | — | Remote pairing, machines and CLI safety |
+| 5 | — | — | — | — | Orchestrator, worker and settle semantics |
+| 6 | — | — | — | — | Bot providers, webhooks and automation settlement |
+| 7 | — | — | — | — | Review flows, diffing and draft handling |
+| 8 | — | — | — | — | PWA/service worker, UI state and notifications |
+| 9 | — | — | — | — | Usage parsing, themes and plugin validation |
+| 10 | — | — | — | — | Preview proxy, trust proxy and host allowlist |
+| 11 | — | — | — | — | Concurrency, restart reconciliation and rollback |
+| 12 | — | — | — | — | CLI app-action coverage and response shapes |
+| 13 | — | — | — | — | Accessibility, focus handling, responsive CSS and contrast |
+| 14 | 6 | 4 | 5 | 4 | Data lifecycle, limits, observability and hot paths |
+| 15 | 6 | 4 | 5 | 4 | Supply chain, release metadata, headers, cross-platform paths |
+| 16 | 6 | 4 | 5 | 4 | Preview/design-mode trust, plugin install safety, doctor guard |
+| 17 | 6 | 4 | 5 | 4 | QA, test integrity and documentation truthfulness |
+| 18 | 6 | 4 | 5 | 4 | Offensive security pass: token exposure, webhook body limit, forged picks |
+| 19 | 6 | 4 | 6 | 4 | Release readiness, docs claims and CLI UX |
+| 20 | 5 | 4 | 5 | 4 | Final gate: lint, flaky CLI assertion, stale evidence, audit log |
 
 ## Round 1
 
@@ -231,3 +252,51 @@ Findings noted but not changed:
 - **Unsupported methods** on known paths still return 404, not 405.
 - **Keep/drop guard** covers the git worktree work; stop/PR/notes can still interleave.
 - **Large monoliths, validation layer and store-owned cascades** remain as earlier rounds.
+
+Notes: for rounds 14–20 the scores are the auditor's scores at that moment. For rounds 2–13 the outcome is recorded from the work log; numeric scores were not kept, so "—" means not recorded rather than a perfect score.
+
+## Round 12
+
+Focus: CLI coverage of app actions. Findings fixed: added CLI commands for bot pause/resume/delete, workspace notes/note/send-notes/drafts/feedback/pr, settings show/tokens and usage. Fixed response-shape bugs found in round 14 (`settings show/tokens` read `github.configured`/`linear.configured`; `workspace drafts` read the drafts object directly). Added CLI tests for settings, usage and bot pause/resume/delete.
+
+## Round 13
+
+Focus: accessibility and responsive behavior. Findings fixed: `ModalShell` focus trap with initial focus and restore; PR dialog and Quick open Escape/error roles; keyboard-operable pane resizer with `aria-valuenow`; tab menu arrow/Escape navigation; topbar icon labels; drawer `aria-expanded`/`aria-controls` and Escape close; error banners `role="alert"`; horizontal tab scrolling, toast z-index, visible focus outlines, larger touch targets under 720 px; contrast fixes for Harbor, Daylight and North Star themes. Round 14 found that `ModalShell` re-ran its focus effect on every inline `onClose`, stealing focus while typing; fixed by keeping `onClose` in a ref and running the focus setup once per mount.
+
+## Round 14
+
+Scores: Spec 6, Design 4, Correctness 5, Quality 4. Focus: data lifecycle, performance, limits and observability. Findings fixed: the CLI shape bugs above; `ModalShell` focus stability; SSE drops refresh events for very slow readers and WebSocket output skips sends when `bufferedAmount` is large; bot `MEMORY.md` appends respect the 100 KB cap. Noted, not fully solved: chunk/message storage has no automatic retention/prune command, message rows are rewritten per output chunk, `GET /api/workspaces` computes a diff summary per active workspace (measured), there is no structured logging layer, and there is no built-in backup/restore command.
+
+## Round 15
+
+Scores: Spec 6, Design 4, Correctness 5, Quality 4. Focus: supply chain, release metadata, headers and cross-platform paths. Findings fixed: restored 404 for a missing `projectId` (the 400 for a non-string remains), fixed the CLI bot test fixture, added `.gitignore` entries for local data (`.berth/`, databases, machines, attachments, logs), added package author/license/repository metadata, added CI job timeouts, added security headers to `/design-mode.js`, and made attachment/PDF names handle Windows separators. Noted, not changed: GitHub Actions are pinned to major tags rather than commit SHAs, and desktop bundles still do not embed the server/Node runtime.
+
+## Round 16
+
+Scores: Spec 6, Design 4, Correctness 5, Quality 4. Focus: remaining modules and integrations. Findings fixed: preview loads now receive a random token carried by the injected script; design-mode messages require the parent source and token; clicks must be trusted; `BrowserPanel` holds every pick until the user confirms "Insert into prompt" (because a script in the previewed page can read the token); PDF preview iframes are sandboxed; plugin install copies to a staging folder, rejects symlinks and swaps atomically. Noted, not changed: GitHub/Linear integration lists fetch only the first page (50 items), and Linear issues are not scoped by project/team.
+
+## Round 17
+
+Scores: Spec 6, Design 4, Correctness 5, Quality 4. Focus: QA and docs truthfulness. Findings fixed: updated the preview test for the token attribute, added a symlink-rejection plugin test, corrected README/SECURITY bearer-token statements (the public design-mode helper uses the per-load token, not the bearer token), fixed the README bot command table, rebuilt packages and refreshed evidence. Noted: e2e coverage still does not exercise split-pane resizing, drag-and-drop, terminal input/reconnect, bots or remote connections; local Playwright/demo could not be run in this environment.
+
+## Round 18
+
+Scores: Spec 6, Design 4, Correctness 5, Quality 4. Focus: offensive security pass. Findings fixed: GitHub push credentials pass through `GIT_CONFIG_*` environment variables instead of argv; design-mode picks require explicit user confirmation; doctor cleanup skips `.merge-*` worktrees while a keep or drop is active; bot webhook bodies are limited to 1 MB. Verified safe by the auditor: auth/Origin/Host checks, preview SSRF/DNS pinning and size cap, workspace file path/symlink checks, prepared SQL, plugin theme validation, secret stripping from agent environments, DB/home permissions, HMAC timing-safe checks, Tauri capabilities. Noted, not changed: `serve --token` and `pair --token` still accept tokens on the command line (README now warns to prefer `BERTH_TOKEN`); webhook routes have no rate limiter.
+
+## Round 19
+
+Scores: Spec 6, Design 4, Correctness 6, Quality 4. Focus: release readiness and CLI UX. Findings fixed: README test counts and benchmark rows updated from generated data; CHANGELOG updated for new CLI commands, design-mode confirmation and security fixes; `--token` warning added; benchmark script guards on missing builds, removes the nonexistent cleanup path and deletes its temp folder on exit; unused e2e path exports removed; `docs/PLAN.md` prompt-passing description corrected. Noted: quick start was not exercised from a clean clone here, and `@playwright/test` is still declared in both root and `tests/e2e`.
+
+## Round 20
+
+Scores: Spec 5, Design 4, Correctness 5, Quality 4. Focus: final gate. Findings fixed: empty `catch` in the benchmark exit hook that broke lint; timing-dependent CLI automation test now accepts `running` or `completed` for the settled run; rebuilt and regenerated benchmark numbers/bundle names and synced README; completed this audit log and reordered CHANGELOG; README now labels demo and screenshots as recorded from the fake fleet on the previous UI revision. The final rerun results are recorded below.
+
+### Final verification
+
+- `pnpm typecheck`, `pnpm lint`, `pnpm build`: pass.
+- `pnpm test`: 442 tests in 17 files pass (run twice after the flaky test fix).
+- `pnpm benchmark`: pass; `docs/BENCHMARKS.md` regenerated from the final build.
+- `cargo check --offline` in `apps/desktop/src-tauri`: pass.
+- Local Playwright e2e and `pnpm demo`: not run successfully in this environment (driver unavailable earlier); CI runs Playwright on GitHub.
+- Fresh demo video/screenshots were not re-recorded; existing files are from the previous UI revision. Run `pnpm demo` locally to refresh them.
+

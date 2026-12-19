@@ -9,7 +9,7 @@
   --border-strong: rgba(160, 200, 215, 0.28);
   --text: #e9f1f4;
   --muted: #91a9b4;
-  --faint: #69818d;
+  --faint: #7b95a1;
   --accent: #ff7a59;
   --accent-2: #ff987d;
   --accent-contrast: #1d0c06;
@@ -35,8 +35,8 @@
   --border: rgba(35, 45, 50, 0.13);
   --border-strong: rgba(35, 45, 50, 0.26);
   --text: #1d2a30;
-  --muted: #586b73;
-  --faint: #5f7178;
+  --muted: #4d6068;
+  --faint: #4f6168;
   --accent: #a8411d;
   --accent-2: #8f3617;
   --accent-contrast: #ffffff;
@@ -3960,5 +3960,45 @@ textarea::placeholder {
 
   .panel-toolbar-actions .btn {
     flex: 1 1 auto;
+  }
+}
+
+
+/* Accessibility and phone fixes (audit round 13) */
+.tab-bar {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tab {
+  flex: 0 0 auto;
+}
+
+.toast {
+  z-index: 90;
+}
+
+.pane-resizer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.modal:focus {
+  outline: none;
+}
+
+@media (max-width: 720px) {
+  .icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  .tab-x {
+    min-width: 26px;
+    min-height: 28px;
+  }
+
+  .filter-chip {
+    min-height: 32px;
   }
 }

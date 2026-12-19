@@ -517,6 +517,75 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
       });
     });
 
+  // review -------------------------------------------------------------------
+  workspace
+    .command("notes <id>")
+    .description("List review notes on a workspace")
+    .action(async (id: string) => {
+      await withClient(async (client) => {
+        const result = await client.get(`/api/workspaces/${id}/notes`);
+        emit(result, result.notes.length === 0 ? "No review notes.\n" : result.notes.map((note: any) => `${note.id} ${note.file_path}:${note.line} (${note.side}) [${note.status}] ${note.body}`).join("\n") + "\n");
+      });
+    });
+
+  workspace
+    .command("note <id>")
+    .description("Add a review note to a diff line")
+    .requiredOption("--file <path>", "File path in the workspace")
+    .requiredOption("--line <line>", "Line number in the file")
+    .requiredOption("--body <text>", "Note text")
+    .option("--side <side>", "old or new", "new")
+    .action(async (id: string, options: { file: string; line: string; body: string; side: string }) => {
+      await withClient(async (client) => {
+        const result = await client.post(`/api/workspaces/${id}/notes`, { filePath: options.file, line: Number(options.line), body: options.body, side: options.side });
+        emit(result, `Note ${result.note.id} added to ${options.file}:${options.line}.\n`);
+      });
+    });
+
+  workspace
+    .command("send-notes <id>")
+    .description("Send open review notes to the agent as a follow-up")
+    .action(async (id: string) => {
+      await withClient(async (client) => {
+        const result = await client.post(`/api/workspaces/${id}/notes/send`, {});
+        emit(result, `Sent review notes for ${id}.\n`);
+      });
+    });
+
+  workspace
+    .command("drafts <id>")
+    .description("Show drafted commit message and pull request text")
+    .action(async (id: string) => {
+      await withClient(async (client) => {
+        const result = await client.get(`/api/workspaces/${id}/review/drafts`);
+        emit(result, `Commit: ${result.commitMessage}\n\nPR title: ${result.prTitle}\n\n${result.prBody}\n`);
+      });
+    });
+
+  workspace
+    .command("feedback <id>")
+    .description("Send failing checks or PR comments back to the agent")
+    .requiredOption("--kind <kind>", "checks or comments")
+    .action(async (id: string, options: { kind: string }) => {
+      await withClient(async (client) => {
+        const result = await client.post(`/api/workspaces/${id}/review/feedback`, { kind: options.kind });
+        emit(result, `Sent ${options.kind} feedback for ${id}.\n`);
+      });
+    });
+
+  workspace
+    .command("pr <id>")
+    .description("Commit, push and open a pull request for a workspace")
+    .option("--title <title>", "PR title")
+    .option("--body <body>", "PR description")
+    .option("--message <message>", "Commit message for pending changes")
+    .action(async (id: string, options: { title?: string; body?: string; message?: string }) => {
+      await withClient(async (client) => {
+        const result = await client.post(`/api/workspaces/${id}/pr`, { title: options.title, body: options.body, commitMessage: options.message });
+        emit(result, `Pull request opened: ${result.workspace.pr_url ?? result.pr_url ?? "(no URL)"}\n`);
+      });
+    });
+
   // worker -------------------------------------------------------------------
   const worker = program.command("worker").description("Start and steer worker agents");
   worker
@@ -590,6 +659,36 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
         }
         const rows = result.bots.map((entry: any) => [entry.id, entry.name, entry.provider, entry.enabled ? "yes" : "no", entry.has_webhook_secret ? "set" : "none"]);
         emit(result, formatTable([["ID", "NAME", "PROVIDER", "ENABLED", "SECRET"], ...rows]));
+      });
+    });
+
+  bot
+    .command("pause <id>")
+    .description("Pause a bot: scheduled and webhook runs are refused until it is resumed")
+    .action(async (id: string) => {
+      await withClient(async (client) => {
+        const result = await client.patch(`/api/bots/${id}`, { enabled: false });
+        emit(result, `Bot ${id} paused.\n`);
+      });
+    });
+
+  bot
+    .command("resume <id>")
+    .description("Resume a paused bot")
+    .action(async (id: string) => {
+      await withClient(async (client) => {
+        const result = await client.patch(`/api/bots/${id}`, { enabled: true });
+        emit(result, `Bot ${id} resumed.\n`);
+      });
+    });
+
+  bot
+    .command("delete <id>")
+    .description("Delete a bot, its runs and its automations")
+    .action(async (id: string) => {
+      await withClient(async (client) => {
+        await client.del(`/api/bots/${id}`);
+        emit({ ok: true }, `Deleted bot ${id}.\n`);
       });
     });
 
@@ -891,6 +990,50 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
         payload.push({ ...publicMachine(machine), status });
       }
       emit({ machines: payload }, formatTable([["NAME", "KIND", "TARGET", "STATUS"], ...rows]));
+    });
+
+  // settings and usage --------------------------------------------------------
+  const settings = program.command("settings").description("Show settings or update integration tokens");
+
+  settings
+    .command("show")
+    .description("Show public settings and integration status")
+    .action(async () => {
+      await withClient(async (client) => {
+        const result = await client.get("/api/settings");
+        emit(result, `Home: ${result.home}\nVersion: ${result.version}\nGitHub token: ${result.github?.configured ? "set" : "not set"}\nLinear token: ${result.linear?.configured ? "set" : "not set"}\nIdle timeout: ${result.idleTimeoutSec}s\n`);
+      });
+    });
+
+  settings
+    .command("tokens")
+    .description("Set or clear GitHub and Linear tokens (stored on the server)")
+    .option("--github-token <token>", "GitHub token; pass an empty string to clear")
+    .option("--linear-token <token>", "Linear API token; pass an empty string to clear")
+    .action(async (options: { githubToken?: string; linearToken?: string }) => {
+      if (options.githubToken === undefined && options.linearToken === undefined) throw new CliError("Pass --github-token and/or --linear-token");
+      await withClient(async (client) => {
+        const result = await client.put("/api/settings", {
+          githubToken: options.githubToken,
+          linearToken: options.linearToken,
+        });
+        emit(result, `Settings saved. GitHub token: ${result.github?.configured ? "set" : "not set"}; Linear token: ${result.linear?.configured ? "set" : "not set"}.\n`);
+      });
+    });
+
+  program
+    .command("usage")
+    .description("Show the latest usage snapshots reported by agents")
+    .action(async () => {
+      await withClient(async (client) => {
+        const result = await client.get("/api/usage");
+        if (result.items.length === 0) {
+          emit(result, "No usage reported yet. Usage is shown only from real agent output; otherwise it is unknown.\n");
+          return;
+        }
+        const rows = result.items.map((entry: any) => [entry.agent, entry.metric, String(entry.used), entry.limit_value === null ? "-" : String(entry.limit_value), entry.source]);
+        emit(result, formatTable([["AGENT", "METRIC", "USED", "LIMIT", "SOURCE"], ...rows]));
+      });
     });
 
   // plugins, themes ----------------------------------------------------------

@@ -242,7 +242,15 @@ export class IntegrationsService implements GitHubIntegration {
     if (!/^berth\/[a-z0-9][a-z0-9-]{0,47}$/.test(branch)) throw new AppError(400, "Refusing to push an unexpected branch name");
     const basic = Buffer.from(`x-access-token:${token}`, "utf8").toString("base64");
     try {
-      await git(["-c", `http.extraHeader=AUTHORIZATION: basic ${basic}`, "push", "origin", `${branch}:${branch}`], repoPath);
+      // Pass the authorization header through git's environment config so the token never appears in argv.
+      await git(["push", "origin", `${branch}:${branch}`], repoPath, {
+        env: {
+          ...process.env,
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "http.extraHeader",
+          GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${basic}`,
+        },
+      });
     } catch (error) {
       throw new AppError(502, `git push failed: ${errorText(error)}`);
     }

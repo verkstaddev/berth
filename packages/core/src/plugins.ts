@@ -101,9 +101,25 @@ export function installPlugin(sourceDir: string, pluginsDir: string): PluginMani
   const resolved = path.resolve(sourceDir);
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) throw new PluginError("Plugin source must be a folder");
   const manifest = validatePluginManifest(JSON.parse(fs.readFileSync(path.join(resolved, "manifest.json"), "utf8")) as unknown);
+  // Reject symlinks so an install cannot pull in files outside the plugin folder.
+  const scan = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) throw new PluginError(`Plugin contains a symbolic link: ${entry.name}`);
+      if (entry.isDirectory()) scan(full);
+    }
+  };
+  scan(resolved);
   fs.mkdirSync(pluginsDir, { recursive: true });
   const target = path.join(pluginsDir, manifest.id);
-  fs.rmSync(target, { recursive: true, force: true });
-  fs.cpSync(resolved, target, { recursive: true });
+  const staging = path.join(pluginsDir, `.install-${manifest.id}-${Date.now()}`);
+  try {
+    fs.cpSync(resolved, staging, { recursive: true, errorOnExist: true, force: false });
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(staging, target);
+  } catch (error) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    throw error;
+  }
   return manifest;
 }

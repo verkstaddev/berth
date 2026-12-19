@@ -308,7 +308,8 @@ describe("browser preview proxy and static web", () => {
     expect(response.body.html).toContain(`<base href="${mockBase}/page">`);
     expect(response.body.html).toContain("/design-mode.js");
     expect(response.body.html).toMatch(/<head>\n<base href="[^"]+">/);
-    expect(response.body.html).toMatch(/<script src="http:\/\/[^"]+\/design-mode\.js"><\/script>\n<\/body>/);
+    expect(response.body.token).toMatch(/^[a-f0-9]{32}$/);
+    expect(response.body.html).toMatch(new RegExp(`<script src="http://[^"]+/design-mode\\.js" data-berth-token="${response.body.token}"></script>\\n</body>`));
     expect(response.body.html).toContain("<h1>Demo page</h1>");
   });
 

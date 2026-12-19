@@ -287,7 +287,11 @@ export class BotService {
       const file = path.join(this.botDir(botId), "MEMORY.md");
       const bot = this.getBot(botId);
       this.ensureFiles(bot);
-      fs.appendFileSync(file, `\n- ${nowIso().slice(0, 10)} ${line}\n`, { mode: 0o600 });
+      // Keep MEMORY.md within the same 100 KB limit enforced for manual edits.
+      const entry = `\n- ${nowIso().slice(0, 10)} ${line}\n`;
+      const current = fs.existsSync(file) ? fs.statSync(file).size : 0;
+      if (current + Buffer.byteLength(entry, "utf8") > 100_000) return;
+      fs.appendFileSync(file, entry, { mode: 0o600 });
     } catch {
       // Memory is a convenience; a failed append never breaks a run.
     }
