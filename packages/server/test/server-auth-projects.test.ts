@@ -62,7 +62,7 @@ describe("health, auth and CORS", () => {
     // Default: proxy headers are not trusted, so the HTTPS origin is refused.
     const untrusted = await request(ctx.server, "GET", "/api/health", undefined, proxied);
     expect(untrusted.status).toBe(403);
-    const trusted = await setupServer({ overrides: { token: "secret-token", trustProxy: true } });
+    const trusted = await setupServer({ overrides: { token: "secret-token", trustProxy: true, allowedHosts: ["berth.example.com"] } });
     try {
       const response = await request(trusted.server, "GET", "/api/health", undefined, proxied);
       expect(response.status).toBe(200);
@@ -73,6 +73,16 @@ describe("health, auth and CORS", () => {
     } finally {
       await trusted.close();
     }
+  });
+
+  it("rejects DNS-rebinding Host/Origin pairs and untrusted Host headers", async () => {
+    const spoofed = await request(ctx.server, "GET", "/api/health", undefined, { origin: "http://evil.example", host: "evil.example" });
+    expect(spoofed.status).toBe(403);
+    expect(String(spoofed.body.error ?? "")).toMatch(/Host is not allowed/);
+    const noOrigin = await request(ctx.server, "GET", "/api/agents", undefined, { host: "evil.example" });
+    expect(noOrigin.status).toBe(403);
+    const lanIp = await request(ctx.server, "GET", "/api/health", undefined, { origin: "http://192.168.1.20:4317", host: "192.168.1.20:4317" });
+    expect(lanIp.status).toBe(200);
   });
 
   it("refuses cross-origin requests and preflights from unknown websites", async () => {

@@ -87,3 +87,12 @@ covered by tests:
   trust.
 - Remote connections from the web UI store the remote URL and token in the
   browser's `localStorage`. Use a dedicated token and HTTPS.
+
+
+## Host, preview and storage hardening
+
+- API and WebSocket requests only accept `localhost`, IP-literal hosts, or hostnames listed in `BERTH_ALLOWED_HOSTS`. Same-origin checks no longer trust an arbitrary `Host` header, which blocks DNS-rebinding pages that resolve an attacker hostname to loopback. WebSocket upgrades also check `Origin`.
+- Browser preview resolves the target first and connects to the validated address with a custom DNS lookup, so the address cannot change between validation and the request. Only `localhost`, `.localhost`, private and loopback IPs are allowed; `.local` hostnames are no longer skipped. Response bodies are capped at 3 MB while streaming, and fetch error details are not returned to the client.
+- Raw webhook bytes are preserved for JSON, form, text and other content types, so signatures are verified over the exact received body.
+- `BERTH_HOME` is created/chmodded `0700` and the SQLite database is chmodded `0600` on a best-effort basis. GitHub/Linear tokens and bot secrets are still stored in plaintext in that database; protect the home directory and back it up accordingly.
+- Static web responses send `X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors 'self'`.

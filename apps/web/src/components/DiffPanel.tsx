@@ -21,7 +21,6 @@ function statusGlyph(file: DiffFile): string {
   return "M";
 }
 
-const EMPTY_DRAFTS: ReviewsDrafts | null = null;
 
 export function DiffPanel({ workspace, refreshKey }: DiffPanelProps) {
   const [diff, setDiff] = useState<DiffResult | null>(null);
@@ -32,7 +31,7 @@ export function DiffPanel({ workspace, refreshKey }: DiffPanelProps) {
   const [activeFile, setActiveFile] = useState<string | null>(null);
   const [target, setTarget] = useState<NoteTarget | null>(null);
   const [noteBody, setNoteBody] = useState("");
-  const [drafts, setDrafts] = useState<ReviewsDrafts | null>(EMPTY_DRAFTS);
+  const [drafts, setDrafts] = useState<ReviewsDrafts | null>(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const [sendingNotes, setSendingNotes] = useState(false);
   const [feedbackBusy, setFeedbackBusy] = useState<string | null>(null);
@@ -161,7 +160,7 @@ export function DiffPanel({ workspace, refreshKey }: DiffPanelProps) {
 
   const notesAt = (file: DiffFile, side: "old" | "new", lineNumber: number | null): ReviewNote[] => {
     if (lineNumber === null) return [];
-    return notes.filter((note) => note.file_path === file.path && note.line === lineNumber && (note.side === side || (side === "new" && note.side === "new")));
+    return notes.filter((note) => note.file_path === file.path && note.line === lineNumber && note.side === side);
   };
 
   const editor = target && (
@@ -362,7 +361,6 @@ export function DiffPanel({ workspace, refreshKey }: DiffPanelProps) {
                     </div>
                   </div>
                 ))}
-                {notesAt(file, "new", null).length > 0 && <div />}
               </section>
             ))}
           </div>

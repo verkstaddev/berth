@@ -87,4 +87,73 @@ Findings noted but not changed:
 - **Preview protocol split**: SSRF checks stay in the server route, while picking stays in the panel; the pick gate is now on the panel side.
 - **Modal focus trapping and keyboard pane resizing** were not added.
 
-Checks after fixes: `pnpm typecheck`, `pnpm lint`, full Vitest suite (437 tests); target to verify after publishing.
+Checks after fixes: `pnpm typecheck`, `pnpm lint`, full Vitest suite (436 tests); target to verify after publishing.
+
+## Round 5
+
+The auditor reviewed the CLI, runner, SQLite store, core git and machine helpers, orchestrator and repo docs, and exercised CLI commands including crafted SSH pairing targets.
+
+Findings fixed:
+
+- **SSH option injection through pairing targets.** `parseMachineTarget` now rejects SSH usernames and hosts that start with `-` or contain unsupported characters, and bare targets must start with an alphanumeric character. The CLI passes `--` before the SSH destination, and `berth pair --remote-port` must be an integer from 1 to 65535. Tests cover crafted `-oProxyCommand` targets, hosts starting with `-`, and invalid ports.
+- **README `--url` flag was missing.** The CLI now has a global `--url <url>` option that overrides `BERTH_URL`, paired machines and local discovery, and `berth open` honours it. A CLI test runs `status` against the server through `--url`.
+- **`berth open --machine` produced a dead URL for SSH machines.** It now exits with a clear error that shows the `ssh -N -L` tunnel command to run instead. URL machines still open directly.
+- **Orchestrator reported running workers as done after the wait limit.** `waitForSettled` now checks workspace state and live sessions. A worker still running at the timeout is recorded as `running` with a "still running" summary instead of `done`. A coordinator still running at the timeout fails the orchestration with an explicit message rather than an empty-plan error. `BERTH_SETTLE_TIMEOUT_MS` can raise or lower the wait limit.
+- **Deleting a custom agent broke existing work.** `DELETE /api/agents/:id` now returns 409 when any workspace, session, bot or orchestration still references the agent, listing the counts and asking the user to switch them first. Unused custom agents can still be deleted.
+- **`worker start --new-session` was always true.** The flag now maps directly to the request value.
+- **Wrong CLI hint after starting an orchestration.** The message now points to the dashboard, `GET /api/orchestrations/:id` or `--wait` instead of telling the user to rerun `berth orchestrate`.
+- **README test count** corrected to the actual suite count (436 tests; 17 files).
+
+Findings noted but not changed:
+
+- **No SQLite schema migration layer or foreign-key constraints.** Cascades remain hand-written in the store and service; a migration framework is a larger project change.
+- **Runner output storage is unbounded and rewrites the full assistant message per chunk.** This is a real scaling limit, documented in the README limits.
+- **Large single-file modules and CLI transport/lifecycle in one file** remain as earlier rounds.
+- **`open --machine` for SSH** gives instructions rather than owning a long-lived tunnel.
+
+Checks after fixes: typecheck and lint pass; focused core, CLI and lifecycle tests run after publishing.
+
+## Round 6
+
+The auditor ran a token-gated server and probed auth, Host/Origin handling, malformed paths, machine validation, preview SSRF and source security. It confirmed a DNS-rebinding bypass via Host-derived same-origin checks and several preview/at-rest gaps.
+
+Findings fixed:
+
+- **DNS rebinding via `Host`/`Origin`.** API requests now require `Host` to be `localhost`, an IP literal (which keeps LAN/phone access by address working), or a hostname listed in `BERTH_ALLOWED_HOSTS`. The same-origin check also requires a trusted host, so `Host: evil.example` with `Origin: http://evil.example` is refused. WebSocket upgrades apply the same host check and validate `Origin` when present (same-origin or `BERTH_CORS_ORIGINS`). The existing trust-proxy test now configures its proxied hostname explicitly.
+- **Preview SSRF bypasses and unbounded reads.** `.local` no longer bypasses DNS validation. Preview targets are resolved once and the connection uses a custom `lookup` pinned to the validated address, with manual redirects re-validated at each hop. Bodies are capped at 3 MB while streaming, and low-level fetch error text is no longer returned.
+- **Raw webhook body for text/non-JSON payloads.** A catch-all buffer parser preserves the exact bytes for text/plain and other content types, and `rawBodyOf` no longer re-serialises JSON when raw bytes are missing.
+- **Secrets and validation gaps.** `$BERTH_HOME` is created and chmodded `0700`; the SQLite file is chmodded `0600` (best effort). `POST /api/machines` validates `remotePort` as an integer 1-65535, matching the CLI.
+- **Clickjacking headers on the web shell.** Static responses send `X-Frame-Options: SAMEORIGIN` and `Content-Security-Policy: frame-ancestors 'self'`.
+- **Preview script origin behind a proxy.** The injected `/design-mode.js` URL now uses the same trusted-proxy protocol logic as CORS, so HTTPS reverse proxies do not produce mixed-content script URLs.
+
+Tests: new auth test covers spoofed Host/Origin pairs, missing Origin host checks and LAN IP access; machine tests cover invalid `remotePort`; preview tests cover `.local` refusal. Focused auth/misc/bots tests: 102 passed.
+
+Findings noted but not changed:
+
+- **Security policy still lives inside the large `app.ts` closure.** Helpers were extracted for host, protocol, preview resolution and pinned fetch, but WebSocket auth and static serving remain in the same file.
+- **Tokens and webhook secrets remain plaintext in SQLite.** Directory and file permissions are hardened; encryption at rest is not implemented.
+- **Browser preview HTML rewriting** still injects `<base>` and the script into the proxied page rather than using a separate sandbox origin.
+
+Checks after fixes: focused server tests (auth/misc/bots) 102 passed; full-suite count updated to 437 pending the full run.
+
+## Round 7
+
+The auditor reviewed the web client and exercised server flows with a real temp repo: workspace creation and fake-agent run, files, diff drafts, follow-up messages, review notes, bots, schedules and manual automation runs, settings, machines, integrations and usage. It found several frontend state and labeling defects.
+
+Findings fixed:
+
+- **Misleading "Workspace not found" during load errors.** A workspace deep link is only treated as missing when loading succeeded without an error. When loading failed, the workspace route shows the real error with a Retry button.
+- **Bot workspace navigation race.** Opening a bot-run workspace now waits for the workspace list refresh before navigating, so a newly created workspace is present when the view renders.
+- **Stale file previews.** File preview requests are sequenced; an older slow response for file A is discarded and its blob URL revoked instead of replacing file B's preview. The loading flag and error also belong only to the latest request.
+- **Remote-mode dead end and wrong webhook origin.** The token gate now offers "Use local server" for remote connections, and bot/trigger webhook URLs use the configured remote API base when present instead of always `window.location.origin`.
+- **Wrong automation status label and duplicate React keys.** Automation runs without a workspace now show Running/Completed/Failed/Needs you states instead of "Idle". GitHub issue and PR list keys include the repository, avoiding collisions across repos.
+- **Settings agent save overwrote unsaved edits.** Saving one agent updates only that agent's row from the PATCH response instead of reloading and resetting edits to other agent rows.
+- **Dead diff code removed.** The tautological side check in `DiffPanel`, the always-false empty `<div />` and the null draft alias were removed.
+
+Findings noted but not changed:
+
+- **Shared request/modal/status layer and monolith sizes** remain a known quality gap; panels still each own loading/error/notice state and the PR dialog still duplicates modal markup.
+- **Client/server response types are still hand-mirrored** in `apps/web/src/types.ts` and local interfaces instead of sharing a core contract package.
+- **Browser-only interactions** were verified by typecheck/lint and earlier e2e coverage, not by a fresh local Playwright run (local driver error).
+
+Checks after fixes: typecheck, lint, web tests and full Vitest suite (437 tests) run after publishing.

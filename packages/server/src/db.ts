@@ -131,7 +131,14 @@ export class Store {
     if (filePath !== ":memory:") fs.mkdirSync(path.dirname(filePath), { recursive: true });
     this.db = new DatabaseSync(filePath);
     this.db.exec("PRAGMA busy_timeout = 5000;");
-    if (filePath !== ":memory:") this.db.exec("PRAGMA journal_mode = WAL;");
+    if (filePath !== ":memory:") {
+      this.db.exec("PRAGMA journal_mode = WAL;");
+      try {
+        fs.chmodSync(filePath, 0o600);
+      } catch {
+        // Best effort on filesystems without POSIX permissions.
+      }
+    }
     this.db.exec("PRAGMA foreign_keys = ON;");
     this.db.exec(SCHEMA);
   }
@@ -214,6 +221,14 @@ export class Store {
       );
     }
     return this.getAgent(id);
+  }
+
+  agentUsage(id: string): { workspaces: number; sessions: number; bots: number; orchestrations: number } {
+    const count = (table: string): number => {
+      const row = this.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE agent_config_id = ?`).get(id) as { n: number } | undefined;
+      return Number(row?.n ?? 0);
+    };
+    return { workspaces: count("workspaces"), sessions: count("sessions"), bots: count("bots"), orchestrations: count("orchestrations") };
   }
 
   deleteAgent(id: string): void {

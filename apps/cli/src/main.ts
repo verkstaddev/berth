@@ -173,6 +173,7 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
     .version(CLI_VERSION, "-v, --version")
     .option("--json", "Print machine-readable JSON")
     .option("--machine <name>", "Use a paired remote machine")
+    .option("--url <url>", "Berth server URL (overrides BERTH_URL, pairing and local discovery)")
     .exitOverride()
     .configureOutput({ writeOut: out, writeErr: err });
 
@@ -182,8 +183,11 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
   };
 
   const resolveClient = async (): Promise<ResolvedClient> => {
-    const options = program.opts<{ machine?: string }>();
+    const options = program.opts<{ machine?: string; url?: string }>();
     const machineName = options.machine ?? context.env.BERTH_MACHINE;
+    if (options.url) {
+      return { client: new ApiClient(options.url.replace(/\/+$/, ""), context.env.BERTH_TOKEN ?? ""), close: () => undefined };
+    }
     if (!machineName) {
       const base = localUrl(context.env);
       return { client: new ApiClient(base, context.env.BERTH_TOKEN ?? ""), close: () => undefined };
@@ -198,7 +202,8 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
     const remotePort = machine.remotePort ?? 4317;
     const args = ["-N", "-L", `127.0.0.1:${localPort}:127.0.0.1:${remotePort}`, "-o", "ExitOnForwardFailure=yes", "-o", "BatchMode=yes"];
     if (machine.port) args.push("-p", String(machine.port));
-    args.push(machine.target);
+    // End of options: a machine target can never be interpreted as an ssh option.
+    args.push("--", machine.target);
     const ssh = spawn("ssh", args, { stdio: "ignore", env: context.env });
     ssh.on("error", () => undefined);
     try {
@@ -501,7 +506,7 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
         const result = await client.post(`/api/workspaces/${workspaceId}/messages`, {
           content: options.message,
           agentConfigId: options.agent,
-          newSession: Boolean(options.newSession ?? true),
+          newSession: Boolean(options.newSession),
         });
         emit(result, `Worker started in ${workspaceId} (session ${result.session.id}).\n`);
       });
@@ -542,7 +547,7 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
             await sleep(200);
           }
         }
-        emit(started, `Orchestration ${orchestration.id} started (${orchestration.status}). Use \`berth orchestrate\` again or check the dashboard for the report.\n`);
+        emit(started, `Orchestration ${orchestration.id} started (${orchestration.status}). Check the dashboard or GET /api/orchestrations/${orchestration.id} for the report, or pass --wait next time.\n`);
       });
     });
 
@@ -778,13 +783,19 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
     .description("Open the dashboard in your browser")
     .option("--print-url", "Print the URL instead of opening a browser")
     .action(async (workspaceId: string | undefined, options: { printUrl?: boolean }) => {
-      const optionsGlobal = program.opts<{ machine?: string }>();
+      const optionsGlobal = program.opts<{ machine?: string; url?: string }>();
       let url: string;
       const machineName = optionsGlobal.machine ?? context.env.BERTH_MACHINE;
-      if (machineName) {
+      if (optionsGlobal.url) {
+        url = optionsGlobal.url.replace(/\/+$/, "");
+      } else if (machineName) {
         const machine = readMachines(path.join(berthHome(context.env), "machines.json")).machines.find((entry) => entry.name === machineName);
         if (!machine) throw new CliError(`Machine "${machineName}" is not paired`);
-        url = machine.kind === "url" ? machine.target : `http://127.0.0.1:${machine.remotePort ?? 4317}`;
+        if (machine.kind === "ssh") {
+          const port = machine.remotePort ?? 4317;
+          throw new CliError(`Machine "${machineName}" is an SSH machine; \`berth open\` does not keep an SSH tunnel alive. Start one with: ssh -N -L ${port}:127.0.0.1:${port} ${machine.target} and open http://127.0.0.1:${port}/`);
+        }
+        url = machine.target;
       } else {
         url = localUrl(context.env);
       }
@@ -814,7 +825,14 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
       } catch (error) {
         throw new CliError(errorText(error));
       }
-      if (machine.kind === "ssh") machine.remotePort = Number(options.remotePort) || 4317;
+      if (machine.kind === "ssh") {
+        const rawPort = options.remotePort.trim();
+        const port = Number(rawPort);
+        if (!/^\d+$/.test(rawPort) || !Number.isInteger(port) || port < 1 || port > 65535) {
+          throw new CliError("--remote-port must be an integer between 1 and 65535");
+        }
+        machine.remotePort = port;
+      }
       upsertMachine(path.join(berthHome(context.env), "machines.json"), machine);
       emit(publicMachine(machine), `Paired ${machine.name} (${machine.kind}: ${machine.target})${machine.token ? "" : " — no token stored; set BERTH_TOKEN when you use it"}.\n`);
     });

@@ -72,7 +72,7 @@ One local server owns the state. It creates git worktrees, starts agent processe
 - The server binds to `127.0.0.1` by default. Set `BERTH_TOKEN` to require a bearer token on the API, SSE, WebSocket and helper routes.
 - Binding to a non-loopback address without a token is refused.
 - **Remote URL:** connect the web UI to any reachable Berth server from **Machines** or Quick open.
-- **SSH pairing:** `berth pair work ssh://you@host` opens an SSH tunnel, and `berth machines` lists paired machines. `berth --machine work status` runs a command against a paired machine.
+- **SSH pairing:** `berth pair work ssh://you@host` opens an SSH tunnel, and `berth machines` lists paired machines. `berth --machine work status` runs a command against a paired machine. `berth --machine work open` works for URL machines; for SSH machines, start a tunnel (`ssh -N -L 4317:127.0.0.1:4317 <target>`) and open `http://127.0.0.1:4317/` yourself, or use `berth --url <url> status`.
 - Every workspace shows the machine/connection it runs on. A Berth workspace's `machine` field is `local` on its own server; the UI label shows the connection you are viewing it through.
 
 ### Mobile PWA
@@ -203,6 +203,7 @@ Environment variables (all optional):
 | `BERTH_HOST` | `127.0.0.1` | Bind address. Non-loopback requires `BERTH_TOKEN` |
 | `BERTH_TOKEN` | empty | Bearer token required on API, SSE, WebSocket and design-mode routes |
 | `BERTH_CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API across origins. Same-origin always works; unlisted origins get 403 |
+| `BERTH_ALLOWED_HOSTS` | empty | Extra comma-separated hostnames allowed in the `Host` header for API and WebSocket requests. `localhost`, IP literals and `BERTH_ALLOWED_HOSTS` are trusted; other hostnames are refused to stop DNS-rebinding pages from reaching the API. |
 | `BERTH_TRUST_PROXY` | `0` | Set to `1` only behind a TLS-terminating reverse proxy so `X-Forwarded-Proto` is trusted for same-origin checks |
 | `BERTH_IDLE_TIMEOUT_SEC` | `120` | No-output seconds before a workspace becomes **Needs you**; `0` disables |
 | `GITHUB_TOKEN` / `LINEAR_TOKEN` | empty | Optional fallback for tokens saved in Settings |

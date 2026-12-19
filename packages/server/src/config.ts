@@ -16,6 +16,8 @@ export interface ServerConfig {
   token: string;
   /** Extra browser origins allowed to call the API (same-origin is always allowed). */
   corsOrigins: string[];
+  /** Extra hostnames (without port) allowed in the Host header for API and WebSocket requests. */
+  allowedHosts: string[];
   /** Trust X-Forwarded-Proto from a TLS-terminating reverse proxy when checking same-origin requests. */
   trustProxy: boolean;
   idleTimeoutMs: number;
@@ -59,6 +61,10 @@ export function resolveConfig(overrides: ServerConfigOverrides = {}): ServerConf
       .split(",")
       .map((value) => value.trim().replace(/\/+$/, ""))
       .filter(Boolean),
+    allowedHosts: (process.env.BERTH_ALLOWED_HOSTS ?? "")
+      .split(",")
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean),
     trustProxy: ["1", "true", "yes"].includes((process.env.BERTH_TRUST_PROXY ?? "").toLowerCase()),
     idleTimeoutMs: idleSeconds !== undefined ? Math.max(0, idleSeconds * 1000) : 120_000,
     webDist: path.join(repoRoot, "apps/web/dist"),
@@ -84,6 +90,12 @@ export function resolveConfig(overrides: ServerConfigOverrides = {}): ServerConf
   fs.mkdirSync(config.botsDir, { recursive: true });
   fs.mkdirSync(config.pluginsDir, { recursive: true });
   fs.mkdirSync(config.attachmentsDir, { recursive: true });
+    try {
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+    fs.chmodSync(home, 0o700);
+  } catch {
+    // Best effort: some filesystems do not support chmod.
+  }
   return config;
 }
 

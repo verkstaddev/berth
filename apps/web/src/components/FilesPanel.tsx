@@ -70,6 +70,8 @@ export function FilesPanel({ workspaceId, onInsertPrompt }: FilesPanelProps) {
     return output;
   }, [files, filter, collapsed]);
 
+  const openSeq = useRef(0);
+
   const openFile = async (entry: FileEntry): Promise<void> => {
     if (entry.type === "dir") {
       setCollapsed((current) => {
@@ -80,6 +82,7 @@ export function FilesPanel({ workspaceId, onInsertPrompt }: FilesPanelProps) {
       });
       return;
     }
+    const seq = ++openSeq.current;
     setSelected(entry.path);
     setPreviewLoading(true);
     setError(null);
@@ -87,12 +90,16 @@ export function FilesPanel({ workspaceId, onInsertPrompt }: FilesPanelProps) {
     setPreview(null);
     try {
       const result = await fetchBlobUrl(`/api/workspaces/${workspaceId}/files/raw?path=${encodeURIComponent(entry.path)}`);
+      if (seq !== openSeq.current) {
+        if (result.url.startsWith("blob:")) URL.revokeObjectURL(result.url);
+        return;
+      }
       blobRef.current = result.url;
       setPreview({ path: entry.path, url: result.url, type: result.type, text: result.text, size: entry.size });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not open the file");
+      if (seq === openSeq.current) setError(cause instanceof Error ? cause.message : "Could not open the file");
     } finally {
-      setPreviewLoading(false);
+      if (seq === openSeq.current) setPreviewLoading(false);
     }
   };
 

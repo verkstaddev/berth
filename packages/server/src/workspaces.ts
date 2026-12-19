@@ -242,6 +242,16 @@ export class WorkspaceService {
     if (id.startsWith("plugin:")) throw new AppError(400, "Plugin agents are managed by their plugin folder");
     const existing = this.getAgent(id);
     if (existing.builtin === 1) throw new AppError(400, "Built-in agents cannot be deleted");
+    const usage = this.store.agentUsage(id);
+    const used = [
+      usage.workspaces ? `${usage.workspaces} workspace(s)` : "",
+      usage.sessions ? `${usage.sessions} session(s)` : "",
+      usage.bots ? `${usage.bots} bot(s)` : "",
+      usage.orchestrations ? `${usage.orchestrations} orchestration(s)` : "",
+    ].filter(Boolean);
+    if (used.length > 0) {
+      throw new AppError(409, `Agent is still referenced by ${used.join(", ")}. Switch those to another agent before deleting it.`);
+    }
     this.store.deleteAgent(id);
   }
 

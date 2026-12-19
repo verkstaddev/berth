@@ -442,9 +442,13 @@ export function SettingsModal({ onClose, onSaved }: SettingsModalProps) {
     setError(null);
     setNotice(null);
     try {
-      await api(`/api/agents/${id}`, { method: "PATCH", body: edit });
+      const result = await api<{ agent: AgentConfig }>(`/api/agents/${id}`, { method: "PATCH", body: edit });
+      setAgents((current) => current.map((agent) => (agent.id === id ? result.agent : agent)));
+      setAgentEdits((current) => ({
+        ...current,
+        [id]: { name: result.agent.name, command: result.agent.command, description: result.agent.description ?? "" },
+      }));
       setNotice("Agent command saved.");
-      await load();
       onSaved();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the agent command");
@@ -979,7 +983,7 @@ export function IntegrationsPanel({ onClose, onStartFromIssue, onOpenSettings }:
       {!loading && items.length > 0 && (
         <div className="integration-list">
           {tab === "github-issues" && (items as GitHubIssue[]).map((issue) => (
-            <div className="integration-item" key={issue.number}>
+            <div className="integration-item" key={`${issue.repository ?? ""}#${issue.number}`}>
               <div className="integration-main">
                 <strong>#{issue.number} {issue.title}</strong>
                 <span className="muted">{issue.repository ? `${issue.repository} · ` : ""}by {issue.author} · updated {formatRelative(issue.updatedAt)} {issue.labels.length > 0 ? `· ${issue.labels.join(", ")}` : ""}</span>
@@ -994,7 +998,7 @@ export function IntegrationsPanel({ onClose, onStartFromIssue, onOpenSettings }:
             </div>
           ))}
           {tab === "github-pulls" && (items as GitHubPull[]).map((pull) => (
-            <div className="integration-item" key={pull.number}>
+            <div className="integration-item" key={`${pull.repository ?? ""}#${pull.number}`}>
               <div className="integration-main">
                 <strong>#{pull.number} {pull.title}</strong>
                 <span className="muted">{pull.repository ? `${pull.repository} · ` : ""}by {pull.author} · {pull.head} → {pull.base}{pull.draft ? " · draft" : ""}</span>

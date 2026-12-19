@@ -433,6 +433,10 @@ describe("machines file helpers", () => {
     expect(() => parseMachineTarget({ name: "valid", target: "ftp://example.com" })).toThrow(/http\(s\) URL/);
     expect(() => parseMachineTarget({ name: "valid", target: "ssh://host:99999" })).toThrow(MachineError);
     expect(() => parseMachineTarget({ name: "valid", target: "not a target" })).toThrow(/Target must be/);
+    expect(() => parseMachineTarget({ name: "valid", target: "ssh://-oProxyCommand=sh%20-c%20id@host" })).toThrow(/unsupported/);
+    expect(() => parseMachineTarget({ name: "valid", target: "-evil@host" })).toThrow(MachineError);
+    expect(() => parseMachineTarget({ name: "valid", target: "ssh://-host" })).toThrow(MachineError);
+    expect(() => parseMachineTarget({ name: "valid", target: "ssh://host..evil" })).toThrow(/unsupported/);
   });
 
   it("reads missing or corrupt machine files as empty", () => {

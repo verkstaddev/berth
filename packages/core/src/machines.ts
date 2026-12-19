@@ -50,13 +50,20 @@ export function parseMachineTarget(input: { name: string; target: string; token?
       throw new MachineError("SSH target is not valid");
     }
     if (!url.hostname) throw new MachineError("SSH target needs a host");
-    const user = url.username ? `${decodeURIComponent(url.username)}@` : "";
+    const rawUser = url.username ? decodeURIComponent(url.username) : "";
+    if (rawUser && (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(rawUser) || rawUser.startsWith("-"))) {
+      throw new MachineError("SSH username contains unsupported characters");
+    }
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(url.hostname) || url.hostname.includes("..")) {
+      throw new MachineError("SSH host contains unsupported characters");
+    }
+    const user = rawUser ? `${rawUser}@` : "";
     const port = url.port ? Number(url.port) : undefined;
     if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new MachineError("SSH port is not valid");
     return { name, kind: "ssh", target: `${user}${url.hostname}`, port, token, addedAt: new Date().toISOString() };
   }
   // Bare `user@host` is treated as SSH for convenience.
-  if (/^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+$/.test(target)) {
+  if (/^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/.test(target)) {
     return { name, kind: "ssh", target, token, addedAt: new Date().toISOString() };
   }
   throw new MachineError("Target must be an http(s) URL or ssh://user@host[:port]");

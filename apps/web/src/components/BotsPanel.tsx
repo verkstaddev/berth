@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api } from "../api.js";
-import { formatRelative, stateLabel } from "../lib/format.js";
+import { api, apiBase } from "../api.js";
+import { formatRelative } from "../lib/format.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import type { AgentConfig, Automation, Bot, BotFile, BotRun, Project } from "../types.js";
 import { Icon } from "./Icon.js";
@@ -20,6 +20,11 @@ const RUN_STATUS_LABEL: Record<string, string> = {
   failed: "Failed",
   needs_input: "Needs you",
 };
+
+function webhookUrl(path: string): string {
+  const base = apiBase();
+  return base ? `${base}${path}` : `${window.location.origin}${path}`;
+}
 
 export function BotsPanel({ projects, agents, onBack, onOpenWorkspace, onOpenSettings }: BotsPanelProps) {
   const [bots, setBots] = useState<Bot[]>([]);
@@ -145,7 +150,7 @@ export function BotsPanel({ projects, agents, onBack, onOpenWorkspace, onOpenSet
         },
       });
       setNewBot((current) => ({ ...current, name: "" }));
-      setSecretInfo({ label: "Bot created", url: `${window.location.origin}${result.bot.webhook_url}`, secret: result.webhookSecret });
+      setSecretInfo({ label: "Bot created", url: webhookUrl(result.bot.webhook_url), secret: result.webhookSecret });
       setSelectedId(result.bot.id);
       setNotice(`Bot "${result.bot.name}" created.`);
       await load(true);
@@ -227,7 +232,7 @@ export function BotsPanel({ projects, agents, onBack, onOpenWorkspace, onOpenSet
       });
       setNotice(`Trigger "${newTrigger.name}" added for ${newTrigger.event}.`);
       if (result.webhookSecret) {
-        setSecretInfo({ label: "Webhook trigger created", url: `${window.location.origin}/api/webhooks/${bots.find((bot) => bot.id === newTrigger.botId)?.provider ?? "generic"}/${newTrigger.botId}`, secret: result.webhookSecret });
+        setSecretInfo({ label: "Webhook trigger created", url: webhookUrl(`/api/webhooks/${bots.find((bot) => bot.id === newTrigger.botId)?.provider ?? "generic"}/${newTrigger.botId}`), secret: result.webhookSecret });
       }
       setNewTrigger((current) => ({ ...current, name: "" }));
       await load(true);
@@ -353,7 +358,7 @@ export function BotsPanel({ projects, agents, onBack, onOpenWorkspace, onOpenSet
                   </button>
                 </div>
                 <p className="form-hint">
-                  Webhook URL: <code>{window.location.origin}/api/webhooks/&lt;provider&gt;/&lt;bot id&gt;</code>. Write prompts with <code>{"{{summary}}"}</code> or <code>{"{{payload}}"}</code> for trigger runs.
+                  Webhook URL: <code>{webhookUrl("/api/webhooks/")}&lt;provider&gt;/&lt;bot id&gt;</code>. Write prompts with <code>{"{{summary}}"}</code> or <code>{"{{payload}}"}</code> for trigger runs.
                 </p>
               </form>
             </section>
@@ -550,7 +555,7 @@ export function BotsPanel({ projects, agents, onBack, onOpenWorkspace, onOpenSet
                           <td><code>{automation.kind === "schedule" ? automation.cron : automation.event}</code></td>
                           <td>{botName(automation.bot_id)}</td>
                           <td>{formatRelative(automation.last_run_at)}</td>
-                          <td>{lastRun ? (lastWorkspace ? <button type="button" className="btn btn-ghost btn-small" onClick={() => onOpenWorkspace(lastRun.workspace_id)}>Open workspace</button> : stateLabel(lastRun.status === "running" ? "working" : "idle")) : "—"}</td>
+                          <td>{lastRun ? (lastWorkspace ? <button type="button" className="btn btn-ghost btn-small" onClick={() => onOpenWorkspace(lastRun.workspace_id)}>Open workspace</button> : <span className={`state-badge state-${lastRun.status === "running" ? "working" : lastRun.status === "needs_input" || lastRun.status === "failed" ? "needs_input" : "review"}`}>{RUN_STATUS_LABEL[lastRun.status] ?? lastRun.status}</span>) : "—"}</td>
                           <td className="row-actions">
                             <button type="button" className="btn btn-ghost btn-small" onClick={() => void runAutomation(automation)} disabled={busy === `run-${automation.id}`}>Run now</button>
                             <button type="button" className="icon-btn" aria-label={`Delete automation ${automation.name}`} onClick={() => void deleteAutomation(automation)}><Icon name="trash" size={13} /></button>

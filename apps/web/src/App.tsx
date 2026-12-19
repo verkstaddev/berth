@@ -298,7 +298,7 @@ export default function App() {
   }, []);
 
   const activeWorkspace = route.workspaceId ? (workspaces.find((workspace) => workspace.id === route.workspaceId) ?? null) : null;
-  const activeRouteMissing = Boolean(route.workspaceId && loaded && !activeWorkspace);
+  const activeRouteMissing = Boolean(route.workspaceId && loaded && !activeWorkspace && !loadError);
 
   const handleWorkspaceUpdated = useCallback(
     (updated: Workspace) => {
@@ -541,8 +541,7 @@ export default function App() {
               agents={agents}
               onBack={() => navigate(null, "fleet")}
               onOpenWorkspace={(workspaceId) => {
-                void refreshWorkspaces();
-                navigate(workspaceId, "fleet");
+                void refreshWorkspaces().finally(() => navigate(workspaceId, "fleet"));
               }}
               onOpenSettings={() => setSettingsOpen(true)}
             />
@@ -556,6 +555,13 @@ export default function App() {
                 onWorkspaceUpdated={handleWorkspaceUpdated}
                 onBack={() => navigate(null, "fleet")}
               />
+            ) : loadError ? (
+              <div className="panel-empty card not-found" role="alert">
+                <Icon name="alert" size={28} />
+                <h3>Could not load workspaces</h3>
+                <p>{loadError}</p>
+                <button type="button" className="btn btn-primary" onClick={() => void refreshWorkspaces()}>Retry</button>
+              </div>
             ) : activeRouteMissing ? (
               <div className="panel-empty card not-found">
                 <Icon name="alert" size={28} />
@@ -699,6 +705,18 @@ function AuthGate({ connection, onConnect }: { connection: Connection; onConnect
         </label>
         {error && <div className="form-error" role="alert">{error}</div>}
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Checking token…" : "Connect"}</button>
+        {connection.remote && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              saveRemoteConnection(null);
+              onConnect(loadConnection());
+            }}
+          >
+            Use local server
+          </button>
+        )}
         <p className="form-hint">The token is sent as <code>Authorization: Bearer …</code> on API requests. It is not put in page URLs.</p>
       </form>
     </div>

@@ -120,6 +120,9 @@ describe("machines, plugins and themes", () => {
     expect((await post(ctx.server, "/api/machines", { name: "work", target: "ftp://example.com" })).status).toBe(400);
     expect((await post(ctx.server, "/api/machines", { name: "x", target: "https://example.com" })).status).toBe(400);
     expect((await post(ctx.server, "/api/machines", {})).status).toBe(400);
+    for (const badPort of [0, 70000, -1, 12.5]) {
+      expect((await post(ctx.server, "/api/machines", { name: "badport", target: "ssh://deploy@build.example.com", remotePort: badPort })).status).toBe(400);
+    }
   });
 
   it("serves installed plugin manifests and themes, reporting invalid folders", async () => {
@@ -346,6 +349,8 @@ describe("browser preview proxy and static web", () => {
     expect(publicIp.status).toBe(400);
     const lookupFailure = await get(ctx.server, `/api/browser/preview?url=${encodeURIComponent("http://does-not-exist.invalid/")}`);
     expect(lookupFailure.status).toBe(400);
+    const localTld = await get(ctx.server, `/api/browser/preview?url=${encodeURIComponent("http://does-not-exist.local/")}`);
+    expect(localTld.status).toBe(400);
     const creds = await get(ctx.server, `/api/browser/preview?url=${encodeURIComponent(`${mockBase.replace("http://", "http://user:pass@")}/page`)}`);
     expect(creds.status).toBe(400);
     expect(creds.body.error).toMatch(/credentials/);

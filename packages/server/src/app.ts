@@ -1,5 +1,7 @@
 import dns from "node:dns/promises";
 import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -51,17 +53,23 @@ export function isPrivatePreviewAddress(address: string): boolean {
 }
 
 /** The browser preview only proxies local or private-network dev servers. */
-async function assertPreviewTarget(url: URL): Promise<void> {
+interface PreviewAddress {
+  address: string;
+  family: number;
+}
+
+async function resolvePreviewTarget(url: URL): Promise<PreviewAddress[]> {
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new AppError(400, "Only http and https preview URLs are supported");
   if (url.username || url.password) throw new AppError(400, "Preview URLs must not include credentials");
   const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (!host) throw new AppError(400, "Preview URL needs a host");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return;
-  if (net.isIP(host)) {
+  if (host === "localhost" || host.endsWith(".localhost")) return [{ address: "127.0.0.1", family: 4 }];
+  const literal = net.isIP(host);
+  if (literal) {
     if (!isPrivatePreviewAddress(host)) throw new AppError(400, "Preview URLs must point to a local or private-network address");
-    return;
+    return [{ address: host, family: literal }];
   }
-  let addresses: { address: string }[];
+  let addresses: { address: string; family: number }[];
   try {
     addresses = await dns.lookup(host, { all: true, verbatim: true });
   } catch {
@@ -70,6 +78,81 @@ async function assertPreviewTarget(url: URL): Promise<void> {
   if (addresses.length === 0 || addresses.some((entry) => !isPrivatePreviewAddress(entry.address))) {
     throw new AppError(400, "Preview URLs must point to a local or private-network address");
   }
+  return addresses.map((entry) => ({ address: entry.address, family: entry.family }));
+}
+
+/** Fetch one preview hop using the validated address, so DNS cannot be rebound between check and connect. */
+function fetchPreview(url: URL, addresses: PreviewAddress[]): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const chosen = addresses[0]!;
+  const transport = url.protocol === "https:" ? https : http;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = (error: unknown): void => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+    const request = transport.request(
+      {
+        protocol: url.protocol,
+        hostname: host,
+        port: url.port || undefined,
+        path: `${url.pathname}${url.search}`,
+        method: "GET",
+        headers: { Host: url.host, "User-Agent": "berth-preview", Accept: "text/html,application/xhtml+xml" },
+        timeout: 15_000,
+        lookup: ((_hostname: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
+          if (options?.all) callback(null, addresses.map((entry) => ({ address: entry.address, family: entry.family })));
+          else callback(null, chosen.address, chosen.family);
+        }) as never,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > 3_000_000) {
+            response.destroy();
+            fail(new AppError(413, "Preview page is larger than 3 MB"));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on("end", () => {
+          if (settled) return;
+          settled = true;
+          resolve({ status: response.statusCode ?? 0, headers: response.headers, body: Buffer.concat(chunks) });
+        });
+        response.on("error", fail);
+      },
+    );
+    request.on("timeout", () => request.destroy(new Error("Preview request timed out")));
+    request.on("error", fail);
+    request.end();
+  });
+}
+
+function hostNameOf(header: string | undefined): string {
+  const value = (header ?? "").trim().toLowerCase();
+  if (value.startsWith("[")) {
+    const end = value.indexOf("]");
+    return end > 0 ? value.slice(1, end) : "";
+  }
+  return value.split(":")[0] ?? "";
+}
+
+function isTrustedHost(header: string | undefined, allowedHosts: string[]): boolean {
+  const host = hostNameOf(header);
+  if (!host) return false;
+  if (host === "localhost") return true;
+  if (net.isIP(host) !== 0) return true;
+  return allowedHosts.includes(host);
+}
+
+function requestProtocol(request: FastifyRequest, trustProxy: boolean): string {
+  const forwardedProto = trustProxy ? String(request.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase() : "";
+  return forwardedProto === "https" || forwardedProto === "http" ? forwardedProto : request.protocol;
 }
 
 interface RawRequest extends FastifyRequest {
@@ -95,9 +178,7 @@ const WEB_MIME: Record<string, string> = {
 };
 
 function rawBodyOf(request: FastifyRequest): Buffer {
-  const raw = (request as RawRequest).rawBody;
-  if (raw) return raw;
-  return Buffer.from(JSON.stringify(request.body ?? {}), "utf8");
+  return (request as RawRequest).rawBody ?? Buffer.alloc(0);
 }
 
 function paramsOf(request: FastifyRequest): Record<string, string> {
@@ -187,16 +268,30 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     done(null, output);
   });
 
+  // Preserve the exact bytes of webhook payloads sent as text/plain or other non-JSON types.
+  app.addContentTypeParser("*", { parseAs: "buffer" }, (request, body, done) => {
+    const buffer = body as Buffer;
+    (request as RawRequest).rawBody = buffer;
+    const type = String(request.headers["content-type"] ?? "").toLowerCase();
+    done(null, type.startsWith("text/") ? buffer.toString("utf8") : buffer);
+  });
+
   const allowedOrigins = new Set(config.corsOrigins.map((origin) => origin.replace(/\/+$/, "")));
   app.addHook("onRequest", async (request, reply) => {
+    const pathname = request.url.split("?")[0] ?? "";
+    const hostHeader = request.headers.host;
+    // API requests must use localhost, an IP literal, or a configured hostname. This stops DNS-rebinding pages
+    // whose hostname resolves to loopback from being treated as same-origin with the server.
+    if (pathname.startsWith("/api/") && !isTrustedHost(hostHeader, config.allowedHosts)) {
+      return reply.code(403).send({ error: "Host is not allowed. Add it to BERTH_ALLOWED_HOSTS on the server." });
+    }
     const origin = request.headers.origin;
     if (origin) {
       // Same-origin requests and explicitly configured browser origins are allowed.
       // Everything else is refused so a random web page cannot drive a local server.
-      const forwardedProto = config.trustProxy ? String(request.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase() : "";
-      const protocol = forwardedProto === "https" || forwardedProto === "http" ? forwardedProto : request.protocol;
-      const ownOrigin = `${protocol}://${request.headers.host ?? ""}`;
-      if (origin !== ownOrigin && !allowedOrigins.has(origin)) {
+      const protocol = requestProtocol(request, config.trustProxy);
+      const ownOrigin = `${protocol}://${hostHeader ?? ""}`;
+      if ((origin !== ownOrigin || !isTrustedHost(hostHeader, config.allowedHosts)) && !allowedOrigins.has(origin)) {
         return reply.code(403).send({ error: "Cross-origin requests are not allowed. Add this origin to BERTH_CORS_ORIGINS on the server." });
       }
       reply.header("access-control-allow-origin", origin);
@@ -209,7 +304,6 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     } else if (request.method === "OPTIONS") {
       return reply.code(204).send();
     }
-    const pathname = request.url.split("?")[0] ?? "";
     if (
       config.token &&
       pathname.startsWith("/api/") &&
@@ -538,7 +632,11 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     } catch (error) {
       throw new AppError(400, error instanceof Error ? error.message : String(error));
     }
-    if (typeof body.remotePort === "number") machine.remotePort = body.remotePort;
+    if (body.remotePort !== undefined) {
+      const port = Number(body.remotePort);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new AppError(400, "remotePort must be an integer between 1 and 65535");
+      machine.remotePort = port;
+    }
     upsertMachine(config.machinesFile, machine);
     return reply.code(201).send({ machine: publicMachine(machine) });
   });
@@ -569,19 +667,17 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
       throw new AppError(400, "url must be a valid URL");
     }
     let currentUrl = targetUrl;
-    let response: Response | null = null;
+    let response: { status: number; headers: http.IncomingHttpHeaders; body: Buffer } | null = null;
     for (let hop = 0; hop <= 3; hop += 1) {
-      await assertPreviewTarget(currentUrl);
+      const addresses = await resolvePreviewTarget(currentUrl);
       try {
-        response = await fetch(currentUrl, {
-          redirect: "manual",
-          headers: { "User-Agent": "berth-preview", Accept: "text/html,application/xhtml+xml" },
-          signal: AbortSignal.timeout(15_000),
-        });
+        response = await fetchPreview(currentUrl, addresses);
       } catch (error) {
-        throw new AppError(502, `Preview request failed: ${error instanceof Error ? error.message : String(error)}`);
+        if (error instanceof AppError) throw error;
+        throw new AppError(502, "Preview request failed");
       }
-      const location = response.headers.get("location");
+      const locationHeader = response.headers.location;
+      const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
       if ([301, 302, 303, 307, 308].includes(response.status) && location) {
         if (hop === 3) throw new AppError(400, "Preview URL redirected too many times");
         try {
@@ -594,13 +690,13 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
       break;
     }
     if (!response) throw new AppError(502, "Preview request failed");
-    if (!response.ok) throw new AppError(502, `Preview URL returned HTTP ${response.status}`);
-    const contentType = response.headers.get("content-type") ?? "";
+    if (response.status < 200 || response.status >= 300) throw new AppError(502, `Preview URL returned HTTP ${response.status}`);
+    const contentType = String(response.headers["content-type"] ?? "");
     if (!contentType.includes("text/html")) throw new AppError(400, "Preview URL must return an HTML page");
-    let html = await response.text();
-    if (html.length > 3_000_000) throw new AppError(413, "Preview page is larger than 3 MB");
-    const finalUrl = response.url || currentUrl.toString();
-    const origin = `${request.protocol}://${request.headers.host ?? "127.0.0.1"}`;
+    let html = response.body.toString("utf8");
+    if (response.body.length > 3_000_000) throw new AppError(413, "Preview page is larger than 3 MB");
+    const finalUrl = currentUrl.toString();
+    const origin = `${requestProtocol(request, config.trustProxy)}://${request.headers.host ?? "127.0.0.1"}`;
     const base = `<base href="${escapeAttr(finalUrl)}">`;
     const script = `<script src="${escapeAttr(origin)}/design-mode.js"></script>`;
     if (/<head[^>]*>/i.test(html)) html = html.replace(/<head[^>]*>/i, (match) => `${match}\n${base}`);
@@ -635,6 +731,19 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
   // WebSocket terminal stream ------------------------------------------------
   app.get("/ws", { websocket: true }, (socket, request) => {
     const url = new URL(request.url, "http://localhost");
+    const hostHeader = request.headers.host;
+    if (!isTrustedHost(hostHeader, config.allowedHosts)) {
+      socket.close(1008, "Host not allowed");
+      return;
+    }
+    const wsOrigin = request.headers.origin;
+    if (wsOrigin) {
+      const ownOrigin = `${requestProtocol(request, config.trustProxy)}://${hostHeader ?? ""}`;
+      if (wsOrigin !== ownOrigin && !allowedOrigins.has(wsOrigin)) {
+        socket.close(1008, "Origin not allowed");
+        return;
+      }
+    }
     if (config.token && !bearerMatches(`Bearer ${url.searchParams.get("token") ?? ""}`, config.token)) {
       socket.close(1008, "Unauthorized");
       return;
@@ -714,6 +823,8 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     if (relative.startsWith("assets/")) reply.header("Cache-Control", "public, max-age=31536000, immutable");
     else reply.header("Cache-Control", "no-cache");
     reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("X-Frame-Options", "SAMEORIGIN");
+    reply.header("Content-Security-Policy", "frame-ancestors 'self'");
     reply.header("Referrer-Policy", "same-origin");
     reply.type(WEB_MIME[ext] ?? "application/octet-stream");
     return reply.send(fs.createReadStream(target));

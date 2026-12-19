@@ -720,8 +720,19 @@ describe("pairing, machines and open", () => {
     expect(text.code).toBe(0);
     expect(text.stdout).toContain("Paired box2");
     const openRemote = await cli(["--machine", "gpu-box", "open", "--print-url"], envLocal);
-    expect(openRemote.code).toBe(0);
-    expect(openRemote.stdout.trim()).toBe("http://127.0.0.1:5000/");
+    expect(openRemote.code).toBe(1);
+    expect(openRemote.stderr).toContain("SSH tunnel");
+    for (const port of ["0", "70000", "-1", "12.5", "abc"]) {
+      const badPort = await cli(["pair", "box3", "ssh://dev@example.com", "--remote-port", port], envLocal);
+      expect(badPort.code).toBe(1);
+      expect(badPort.stderr).toContain("--remote-port");
+    }
+    const injection = await cli(["pair", "box4", "ssh://-oProxyCommand=sh%20-c%20id@host"], envLocal);
+    expect(injection.code).toBe(1);
+    expect(injection.stderr.length).toBeGreaterThan(0);
+    const viaUrl = await cli(["--url", base, "status", "--json"], { BERTH_HOME: freshHome("urlflag") });
+    expect(viaUrl.code).toBe(0);
+    expect(Array.isArray(viaUrl.json.workspaces)).toBe(true);
   });
 
   it("rejects invalid pairing targets", async () => {

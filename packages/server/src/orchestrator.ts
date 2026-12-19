@@ -10,7 +10,7 @@ export interface WorkerPlanItem {
   prompt: string;
 }
 
-const SETTLE_TIMEOUT_MS = 120_000;
+const SETTLE_TIMEOUT_MS = Number(process.env.BERTH_SETTLE_TIMEOUT_MS) > 0 ? Number(process.env.BERTH_SETTLE_TIMEOUT_MS) : 120_000;
 const POLL_MS = 25;
 
 /** Pull a `{ "workers": [...] }` plan out of an agent reply. */
@@ -168,13 +168,16 @@ export class OrchestratorService {
     }
   }
 
+  private isStillRunning(workspace: WorkspaceRow): boolean {
+    return workspace.state === "working" || this.store.listSessions(workspace.id).some((session) => this.workspaces.sessions.isRunning(session.id));
+  }
+
   private async waitForSettled(workspaceId: string): Promise<WorkspaceRow | undefined> {
     const deadline = Date.now() + SETTLE_TIMEOUT_MS;
     for (;;) {
       const workspace = this.store.getWorkspace(workspaceId);
       if (!workspace) return undefined;
-      const running = this.store.listSessions(workspaceId).some((session) => this.workspaces.sessions.isRunning(session.id));
-      if (!running && workspace.state !== "working") return workspace;
+      if (!this.isStillRunning(workspace)) return workspace;
       if (Date.now() > deadline) return this.store.getWorkspace(workspaceId);
       await new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
     }
@@ -195,6 +198,9 @@ export class OrchestratorService {
     try {
       const coordinator = await this.waitForSettled(coordinatorWorkspaceId);
       if (!coordinator) throw new Error("Coordinator workspace disappeared");
+      if (this.isStillRunning(coordinator)) {
+        throw new Error(`Coordinator is still running after ${Math.round(SETTLE_TIMEOUT_MS / 1000)}s; stop it or let it finish, then start the orchestration again.`);
+      }
       if (coordinator.state === "needs_input") {
         throw new Error(`Coordinator needs input: ${coordinator.needs_reason ?? "unknown reason"}`);
       }
@@ -263,7 +269,10 @@ export class OrchestratorService {
           const files = view.summary ? ` — ${view.summary.files} file(s), +${view.summary.additions} / -${view.summary.deletions}` : "";
           let status: OrchestrationWorkerRow["status"];
           let summary: string;
-          if (workspace.state === "needs_input") {
+          if (this.isStillRunning(workspace)) {
+            status = "running";
+            summary = `Still running when the report was assembled. Check the workspace before keeping or dropping.${files}`;
+          } else if (workspace.state === "needs_input") {
             status = "blocked";
             summary = `Needs input: ${workspace.needs_reason ?? "agent is waiting."}`;
           } else if (workspace.state === "kept" || workspace.state === "dropped") {
