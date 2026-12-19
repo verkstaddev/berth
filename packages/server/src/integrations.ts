@@ -127,66 +127,83 @@ export class IntegrationsService implements GitHubIntegration {
     return repos;
   }
 
-  async githubIssues(): Promise<{ configured: boolean; items: GitHubIssue[]; repositories: string[] }> {
+  async githubIssues(): Promise<{ configured: boolean; items: GitHubIssue[]; repositories: string[]; errors: string[] }> {
     const token = this.getSetting("github_token");
-    if (!token) return { configured: false, items: [], repositories: [] };
+    if (!token) return { configured: false, items: [], repositories: [], errors: [] };
     const repos = await this.githubRepos();
     const items: GitHubIssue[] = [];
+    const errors: string[] = [];
+    let succeeded = 0;
     for (const { projectId, owner, repo } of repos) {
-      const data = await this.requestJson<unknown[]>(
-        `${this.config.githubApiBase}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues?state=open&per_page=50&sort=updated`,
-        { headers: this.githubHeaders(token) },
-        "GitHub issues",
-      );
-      for (const entry of Array.isArray(data) ? data : []) {
-        const raw = asRecord(entry);
-        if (raw.pull_request) continue;
-        items.push({
-          number: Number(raw.number),
-          title: typeof raw.title === "string" ? raw.title : "",
-          body: typeof raw.body === "string" ? raw.body : "",
-          url: typeof raw.html_url === "string" ? raw.html_url : "",
-          labels: Array.isArray(raw.labels)
-            ? raw.labels.map((label) => (typeof label === "string" ? label : String(asRecord(label).name ?? ""))).filter(Boolean)
-            : [],
-          author: String(asRecord(raw.user).login ?? "unknown"),
-          updatedAt: typeof raw.updated_at === "string" ? raw.updated_at : "",
-          repository: `${owner}/${repo}`,
-          projectId,
-        });
+      try {
+        const data = await this.requestJson<unknown[]>(
+          `${this.config.githubApiBase}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues?state=open&per_page=50&sort=updated`,
+          { headers: this.githubHeaders(token) },
+          "GitHub issues",
+        );
+        succeeded += 1;
+        for (const entry of Array.isArray(data) ? data : []) {
+          const raw = asRecord(entry);
+          if (raw.pull_request) continue;
+          items.push({
+            number: Number(raw.number),
+            title: typeof raw.title === "string" ? raw.title : "",
+            body: typeof raw.body === "string" ? raw.body : "",
+            url: typeof raw.html_url === "string" ? raw.html_url : "",
+            labels: Array.isArray(raw.labels)
+              ? raw.labels.map((label) => (typeof label === "string" ? label : String(asRecord(label).name ?? ""))).filter(Boolean)
+              : [],
+            author: String(asRecord(raw.user).login ?? "unknown"),
+            updatedAt: typeof raw.updated_at === "string" ? raw.updated_at : "",
+            repository: `${owner}/${repo}`,
+            projectId,
+          });
+        }
+      } catch (error) {
+        errors.push(`${owner}/${repo}: ${errorText(error)}`);
       }
     }
+    // If every repository failed, surface the upstream error instead of an empty panel.
+    if (succeeded === 0 && errors.length > 0) throw new AppError(502, errors.length === 1 ? errors[0]! : `GitHub issues failed for every repository: ${errors.join("; ")}`);
     items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return { configured: true, items, repositories: repos.map((entry) => `${entry.owner}/${entry.repo}`) };
+    return { configured: true, items, repositories: repos.map((entry) => `${entry.owner}/${entry.repo}`), errors };
   }
 
-  async githubPulls(): Promise<{ configured: boolean; items: GitHubPull[]; repositories: string[] }> {
+  async githubPulls(): Promise<{ configured: boolean; items: GitHubPull[]; repositories: string[]; errors: string[] }> {
     const token = this.getSetting("github_token");
-    if (!token) return { configured: false, items: [], repositories: [] };
+    if (!token) return { configured: false, items: [], repositories: [], errors: [] };
     const repos = await this.githubRepos();
     const items: GitHubPull[] = [];
+    const errors: string[] = [];
+    let succeeded = 0;
     for (const { projectId, owner, repo } of repos) {
-      const data = await this.requestJson<unknown[]>(
-        `${this.config.githubApiBase}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=50&sort=updated`,
-        { headers: this.githubHeaders(token) },
-        "GitHub pull requests",
-      );
-      for (const entry of Array.isArray(data) ? data : []) {
-        const raw = asRecord(entry);
-        items.push({
-          number: Number(raw.number),
-          title: typeof raw.title === "string" ? raw.title : "",
-          url: typeof raw.html_url === "string" ? raw.html_url : "",
-          author: String(asRecord(raw.user).login ?? "unknown"),
-          head: String(asRecord(raw.head).ref ?? ""),
-          base: String(asRecord(raw.base).ref ?? ""),
-          draft: Boolean(raw.draft),
-          repository: `${owner}/${repo}`,
-          projectId,
-        });
+      try {
+        const data = await this.requestJson<unknown[]>(
+          `${this.config.githubApiBase}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&per_page=50&sort=updated`,
+          { headers: this.githubHeaders(token) },
+          "GitHub pull requests",
+        );
+        succeeded += 1;
+        for (const entry of Array.isArray(data) ? data : []) {
+          const raw = asRecord(entry);
+          items.push({
+            number: Number(raw.number),
+            title: typeof raw.title === "string" ? raw.title : "",
+            url: typeof raw.html_url === "string" ? raw.html_url : "",
+            author: String(asRecord(raw.user).login ?? "unknown"),
+            head: String(asRecord(raw.head).ref ?? ""),
+            base: String(asRecord(raw.base).ref ?? ""),
+            draft: Boolean(raw.draft),
+            repository: `${owner}/${repo}`,
+            projectId,
+          });
+        }
+      } catch (error) {
+        errors.push(`${owner}/${repo}: ${errorText(error)}`);
       }
     }
-    return { configured: true, items, repositories: repos.map((entry) => `${entry.owner}/${entry.repo}`) };
+    if (succeeded === 0 && errors.length > 0) throw new AppError(502, errors.length === 1 ? errors[0]! : `GitHub pull requests failed for every repository: ${errors.join("; ")}`);
+    return { configured: true, items, repositories: repos.map((entry) => `${entry.owner}/${entry.repo}`), errors };
   }
 
   async linearIssues(): Promise<{ configured: boolean; items: LinearIssue[] }> {

@@ -1698,7 +1698,8 @@ textarea::placeholder {
 }
 
 .panel-error,
-.panel-notice {
+.panel-notice,
+.panel-warning {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1721,8 +1722,15 @@ textarea::placeholder {
   border: 1px solid color-mix(in srgb, var(--green) 26%, transparent);
 }
 
+.panel-warning {
+  color: var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--yellow) 28%, transparent);
+}
+
 .panel-error svg,
-.panel-notice svg {
+.panel-notice svg,
+.panel-warning svg {
   flex: none;
 }
 

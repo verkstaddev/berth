@@ -7,6 +7,7 @@ import {
   createWorkspace,
   get,
   gitSync,
+  initRepo,
   post,
   put,
   setupServer,
@@ -59,6 +60,10 @@ async function startMock(): Promise<MockApi> {
             },
           },
         });
+        return;
+      }
+      if (pathname.startsWith("/repos/acme/broken/")) {
+        send(403, { message: "Resource not accessible by integration" });
         return;
       }
       if (request.method === "GET" && (pathname === "/repos/acme/demo/issues" || pathname === "/repos/acme/demo/pulls")) {
@@ -209,7 +214,7 @@ describe("GitHub and Linear panels", () => {
     for (const url of ["/api/integrations/github/issues", "/api/integrations/github/pulls", "/api/integrations/linear/issues"]) {
       const response = await get(ctx.server, url);
       expect(response.status, url).toBe(200);
-      expect(response.body, url).toEqual({ configured: false, items: [], repositories: [] });
+      expect(response.body, url).toMatchObject({ configured: false, items: [] });
     }
     expect(mock.requests).toHaveLength(0);
   });
@@ -255,12 +260,31 @@ describe("GitHub and Linear panels", () => {
     expect(mock.requests[0]!.path).toBe("/repos/acme/demo/pulls?state=open&per_page=50&sort=updated");
   });
 
+  it("keeps loading other repositories when one repository fails", async () => {
+    await put(ctx.server, "/api/settings", { githubToken: "ghp_test" });
+    await createProject(ctx.server, ctx.repo);
+    const second = initRepo(path.join(ctx.root, "second-repo"), { remote: "https://github.com/acme/broken.git" });
+    await createProject(ctx.server, second);
+    const issues = await get(ctx.server, "/api/integrations/github/issues");
+    expect(issues.status).toBe(200);
+    expect(issues.body.repositories).toEqual(["acme/demo", "acme/broken"]);
+    expect(issues.body.items.map((item: any) => item.number)).toEqual([12]);
+    expect(issues.body.errors).toHaveLength(1);
+    expect(issues.body.errors[0]).toContain("acme/broken");
+    expect(issues.body.errors[0]).toContain("403");
+    const pulls = await get(ctx.server, "/api/integrations/github/pulls");
+    expect(pulls.status).toBe(200);
+    expect(pulls.body.items.map((item: any) => item.number)).toEqual([7, 8]);
+    expect(pulls.body.errors).toHaveLength(1);
+    expect(pulls.body.errors[0]).toContain("acme/broken");
+  });
+
   it("returns no GitHub items when no project has a GitHub remote", async () => {
     await put(ctx.server, "/api/settings", { githubToken: "ghp_test" });
     for (const url of ["/api/integrations/github/issues", "/api/integrations/github/pulls"]) {
       const response = await get(ctx.server, url);
       expect(response.status, url).toBe(200);
-      expect(response.body).toEqual({ configured: true, items: [], repositories: [] });
+      expect(response.body).toEqual({ configured: true, items: [], repositories: [], errors: [] });
     }
     expect(mock.requests).toHaveLength(0);
   });

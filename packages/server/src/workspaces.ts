@@ -134,7 +134,7 @@ export class WorkspaceService {
     private readonly bus: EventBus,
     private readonly config: ServerConfig,
   ) {
-    this.sessions = new SessionManager({ store, bus, config });
+    this.sessions = new SessionManager({ store, bus, config, resolveAgent: (id) => this.findAgent(id) });
     this.seedAgents();
   }
 
@@ -191,12 +191,13 @@ export class WorkspaceService {
     return [...this.store.listAgents(), ...this.pluginAgents()];
   }
 
+  private findAgent(id: string): AgentConfigRow | undefined {
+    if (id.startsWith("plugin:")) return this.pluginAgents().find((agent) => agent.id === id);
+    return this.store.getAgent(id);
+  }
+
   getAgent(id: string): AgentConfigRow {
-    if (id.startsWith("plugin:")) {
-      const pluginAgent = this.pluginAgents().find((agent) => agent.id === id);
-      if (pluginAgent) return pluginAgent;
-    }
-    const agent = this.store.getAgent(id);
+    const agent = this.findAgent(id);
     if (!agent) throw new NotFoundError("Agent not found");
     return agent;
   }

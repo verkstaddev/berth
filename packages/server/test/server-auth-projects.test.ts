@@ -57,6 +57,24 @@ describe("health, auth and CORS", () => {
     expect(response.headers["access-control-allow-origin"]).toBe("http://127.0.0.1:4317");
   });
 
+  it("honours X-Forwarded-Proto for same-origin checks only when BERTH_TRUST_PROXY is enabled", async () => {
+    const proxied = { origin: "https://berth.example.com", host: "berth.example.com", "x-forwarded-proto": "https" };
+    // Default: proxy headers are not trusted, so the HTTPS origin is refused.
+    const untrusted = await request(ctx.server, "GET", "/api/health", undefined, proxied);
+    expect(untrusted.status).toBe(403);
+    const trusted = await setupServer({ overrides: { token: "secret-token", trustProxy: true } });
+    try {
+      const response = await request(trusted.server, "GET", "/api/health", undefined, proxied);
+      expect(response.status).toBe(200);
+      expect(response.headers["access-control-allow-origin"]).toBe("https://berth.example.com");
+      // A proxy claiming plain http does not make a different host same-origin.
+      const crossHost = await request(trusted.server, "GET", "/api/health", undefined, { ...proxied, origin: "https://evil.example.com" });
+      expect(crossHost.status).toBe(403);
+    } finally {
+      await trusted.close();
+    }
+  });
+
   it("refuses cross-origin requests and preflights from unknown websites", async () => {
     const preflight = await request(ctx.server, "OPTIONS", "/api/workspaces", undefined, { origin: "https://evil.example", "access-control-request-method": "POST" });
     expect(preflight.status).toBe(403);

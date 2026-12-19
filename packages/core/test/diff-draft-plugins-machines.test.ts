@@ -346,8 +346,8 @@ describe("plugin manifests and themes", () => {
     expect(() => validatePluginManifest({ id: "my-agent", name: "My agent", version: "0.1.0", type: "agent" })).toThrow(/need agent\.name and agent\.command/);
   });
 
-  it("accepts integration manifests and rejects malformed ones", () => {
-    expect(validatePluginManifest({ id: "linear-sync", name: "Linear sync", version: "2.0.0-beta.1", type: "integration" })).toMatchObject({ type: "integration" });
+  it("rejects malformed manifests and unsupported plugin types", () => {
+    expect(() => validatePluginManifest({ id: "linear-sync", name: "Linear sync", version: "2.0.0-beta.1", type: "integration" })).toThrow(/theme or agent/);
     expect(() => validatePluginManifest(null)).toThrow(/manifest must be an object/);
     expect(() => validatePluginManifest({ id: "X", name: "Bad", version: "1.0.0", type: "theme" })).toThrow(/manifest\.id/);
     expect(() => validatePluginManifest({ id: "ok-id", name: "", version: "1.0.0", type: "theme" })).toThrow(/manifest\.name/);
@@ -364,14 +364,15 @@ describe("plugin manifests and themes", () => {
       if (manifest !== undefined) fs.writeFileSync(path.join(target, "manifest.json"), JSON.stringify(manifest));
     };
     write("a-theme", { id: "a-theme", name: "A Theme", version: "1.0.0", type: "theme", theme: { colors: { bg: "#000" } } });
-    write("b-agent", { id: "b-agent", name: "B Agent", version: "1.0.0", type: "agent", agent: { name: "B", command: "b {prompt}" } });
+    write("b-agent", { id: "b-agent", name: "B Agent", version: "1.0.0", type: "agent", agent: { name: "B", command: 'b "{pluginDir}/run.mjs" {prompt}' } });
     write("c-broken", { id: "BAD ID", name: "Broken", version: "1.0.0", type: "theme" });
     write("d-missing", undefined);
     write("e-duplicate", { id: "a-theme", name: "Dup", version: "1.0.0", type: "theme", theme: { colors: { bg: "#111" } } });
-    write(".hidden", { id: "hidden", name: "Hidden", version: "1.0.0", type: "integration" });
+    write(".hidden", { id: "hidden", name: "Hidden", version: "1.0.0", type: "theme" });
     fs.writeFileSync(path.join(pluginsDir, "loose.txt"), "not a plugin");
     const loaded = readPlugins(pluginsDir);
     expect(loaded.plugins.map((plugin) => plugin.id)).toEqual(["a-theme", "b-agent"]);
+    expect(loaded.plugins[1]!.agent!.command).toBe(`b "${path.join(pluginsDir, "b-agent").replace(/\\/g, "/")}/run.mjs" {prompt}`);
     expect(loaded.errors.map((error) => error.folder)).toEqual(["c-broken", "d-missing", "e-duplicate"]);
     expect(loaded.errors.find((error) => error.folder === "d-missing")?.error).toMatch(/manifest\.json is missing/);
     expect(loaded.errors.find((error) => error.folder === "e-duplicate")?.error).toMatch(/Duplicate/);

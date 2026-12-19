@@ -5,7 +5,7 @@
 [![CI](https://github.com/auzzybuilds/berth/actions/workflows/ci.yml/badge.svg)](https://github.com/auzzybuilds/berth/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node 24+](https://img.shields.io/badge/node-%3E%3D24-3c873a.svg)](https://nodejs.org/)
-[![Tests](https://img.shields.io/badge/vitest-424%20passing-2ea44f.svg)](#testing)
+[![Tests](https://img.shields.io/badge/vitest-428%20passing-2ea44f.svg)](#testing)
 [![Playwright](https://img.shields.io/badge/playwright-16%20passing-2ea44f.svg)](#testing)
 
 ![Berth dashboard at desktop width with three agents: one working, one needing input, one ready for review](docs/screenshots/dashboard-desktop.png)
@@ -203,6 +203,7 @@ Environment variables (all optional):
 | `BERTH_HOST` | `127.0.0.1` | Bind address. Non-loopback requires `BERTH_TOKEN` |
 | `BERTH_TOKEN` | empty | Bearer token required on API, SSE, WebSocket and design-mode routes |
 | `BERTH_CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API across origins. Same-origin always works; unlisted origins get 403 |
+| `BERTH_TRUST_PROXY` | `0` | Set to `1` only behind a TLS-terminating reverse proxy so `X-Forwarded-Proto` is trusted for same-origin checks |
 | `BERTH_IDLE_TIMEOUT_SEC` | `120` | No-output seconds before a workspace becomes **Needs you**; `0` disables |
 | `GITHUB_TOKEN` / `LINEAR_TOKEN` | empty | Optional fallback for tokens saved in Settings |
 | `BERTH_GITHUB_API_URL` | `https://api.github.com` | Override for tests or GitHub Enterprise |
@@ -283,13 +284,13 @@ Full details and reporting instructions are in [SECURITY.md](SECURITY.md).
 pnpm typecheck
 pnpm lint
 pnpm build
-pnpm test          # 424 Vitest tests in 17 files
+pnpm test          # 428 Vitest tests in 17 files
 pnpm test:e2e      # 16 Playwright tests (run pnpm build first)
 pnpm demo          # records docs/demo.mp4 and refreshes screenshots
 pnpm benchmark     # writes docs/BENCHMARKS.md
 ```
 
-- **Vitest (424 tests):** core helpers and real temporary git repositories (39 git tests), server API and lifecycle with a fake agent and temp `BERTH_HOME`, bots and automations with fake signed payloads, integrations against local mock GitHub/Linear HTTP servers, auth, streams, usage, machines, plugins, doctor; CLI tests against a real in-process server; web tests for formatting, layout operations, Markdown escaping/XSS safety, themes and design-pick formatting.
+- **Vitest (428 tests):** core helpers and real temporary git repositories (39 git tests), server API and lifecycle with a fake agent and temp `BERTH_HOME`, bots and automations with fake signed payloads, integrations against local mock GitHub/Linear HTTP servers, auth, streams, usage, machines, plugins, doctor; CLI tests against a real in-process server; web tests for formatting, layout operations, Markdown escaping/XSS safety, themes and design-pick formatting.
 - **Playwright (16 tests):** starting an agent from the UI and watching output live, needs-you alert and reply, idle timeout, diff with line note sent back to the agent, drafts, file previews, terminal sharing the session, design mode into the chat prompt, keep branch, keep and merge, drop, orchestration report, bots and automations, integrations/settings/machines empty states, usage, auth gate, phone-width flows, PWA manifest/service worker/icons, and screenshot capture.
 - Tests use real temporary git repos, temporary data folders and the deterministic fake agent. No live tokens, SSH connections or external network calls are needed.
 - CI (`.github/workflows/ci.yml`) runs typecheck, lint, build and tests; `cargo check` for the Tauri shell on Ubuntu 24.04 with the required system packages; and Playwright on Chromium.
@@ -315,7 +316,7 @@ These are rough figures from one shared VM, not tuned benchmarks. Re-run the scr
 - **One process per session.** Agent CLIs that exit after one task need a new process for each follow-up, which Berth handles by starting a new run in the same session. Long-lived interactive CLIs keep receiving stdin while alive.
 - **Single user.** There are no accounts, roles or per-workspace permissions: anyone with the bearer token has full control. Keep it on loopback or behind a private network, SSH tunnel or TLS proxy.
 - **Notifications are foreground-only.** The badge and browser notifications fire while the app or installed PWA is open or resumed. There is no Web Push/APNs background push service.
-- **Remote web UI is direct.** A browser connecting to a remote Berth URL talks to it directly over HTTP; the remote server must be reachable from that device and serve HTTPS in front (a reverse proxy works). Because cross-origin requests are closed by default, the remote server must list the dashboard's origin in `BERTH_CORS_ORIGINS` for the in-app **Machines → Connect** flow (or open the remote server's own URL directly, which is same-origin). SSH pairing is available from the CLI.
+- **Remote web UI is direct.** A browser connecting to a remote Berth URL talks to it directly over HTTP; the remote server must be reachable from that device and serve HTTPS in front (a reverse proxy works). Because cross-origin requests are closed by default, the remote server must list the dashboard's origin in `BERTH_CORS_ORIGINS` for the in-app **Machines → Connect** flow (or open the remote server's own URL directly, which is same-origin). Behind a TLS-terminating reverse proxy, set `BERTH_TRUST_PROXY=1` on the server so its HTTPS origin is recognized as same-origin. SSH pairing is available from the CLI.
 - **Bots are webhook endpoints, not full marketplace apps.** Slack, Linear and GitHub payload handling covers mentions, slash commands, issue/comment events, PR opened and failing checks, and signature checks. There is no OAuth installation flow, interactive Slack reply UI or full API coverage of every event type. Bot SOUL/MEMORY files are included in prompts as text instructions; Berth does not enforce what the agent does with them.
 - **Auto-PR requires setup.** Opening a PR needs a GitHub token in Settings (or `GITHUB_TOKEN`) and a GitHub `origin` remote. Otherwise bot runs finish with a note and keep the workspace for review.
 - **Usage parsing is best-effort and literal.** Only the documented line formats are recognized. If an agent changes its output format or prints nothing, Berth shows Unknown. Berth does not compute account-wide spend.

@@ -593,12 +593,35 @@ describe("automations", () => {
     await waitFor(async () => (await get(ctx.server, "/api/bots")).body.runs as any[], (list) => list.length === 1 && list[0].status !== "running", { label: "manual automation run" });
   });
 
-  it("dispatches a generic webhook into a matching webhook trigger instead of a direct bot run", async () => {
-    await post(ctx.server, "/api/automations", { name: "Hook trigger", botId: bot.id, kind: "trigger", event: "webhook", prompt: "Webhook {{event}} {{summary}}\n{{payload}}" });
+  it("dispatches a generic webhook into a matching webhook trigger and accepts the trigger's own signing secret", async () => {
+    const created = await post(ctx.server, "/api/automations", { name: "Hook trigger", botId: bot.id, kind: "trigger", event: "webhook", prompt: "Webhook {{event}} {{summary}}\n{{payload}}" });
+    const triggerSecret = created.body.webhookSecret as string;
+    expect(triggerSecret).toBeTruthy();
+    expect(triggerSecret).not.toBe("hook-secret");
+    // A wrong signature and an unknown bot secret are both rejected.
+    const probe = JSON.stringify({ task: "nope" });
+    expect(
+      (
+        await request(ctx.server, "POST", `/api/webhooks/generic/${bot.id}`, probe, {
+          "content-type": "application/json",
+          "x-berth-signature": hmacHex("not-a-real-secret", probe),
+        })
+      ).status,
+    ).toBe(401);
+    // The bot's own secret still works for direct bot runs.
+    const wrongForTrigger = JSON.stringify({ task: "direct" });
+    expect(
+      (
+        await request(ctx.server, "POST", `/api/webhooks/generic/${bot.id}`, wrongForTrigger, {
+          "content-type": "application/json",
+          "x-berth-signature": hmacHex("not-the-bot-secret", wrongForTrigger),
+        })
+      ).status,
+    ).toBe(401);
     const body = JSON.stringify({ task: "do it", number: 5 });
     const response = await request(ctx.server, "POST", `/api/webhooks/generic/${bot.id}`, body, {
       "content-type": "application/json",
-      "x-berth-signature": hmacHex("hook-secret", body),
+      "x-berth-signature": hmacHex(triggerSecret, body),
     });
     expect(response.status).toBe(202);
     expect(response.body).toEqual({ accepted: true, triggers: 1 });
@@ -612,6 +635,27 @@ describe("automations", () => {
       label: "webhook trigger bot run",
     });
     expect(botRuns[0].trigger).toBe("automation:Hook trigger");
+  });
+
+  it("rejects signatures made with the secret of a disabled webhook trigger", async () => {
+    const created = await post(ctx.server, "/api/automations", {
+      name: "Paused trigger",
+      botId: bot.id,
+      kind: "trigger",
+      event: "webhook",
+      prompt: "Should not run",
+      enabled: false,
+    });
+    const secret = created.body.webhookSecret as string;
+    expect(secret).toBeTruthy();
+    const body = JSON.stringify({ task: "hello" });
+    const rejected = await request(ctx.server, "POST", `/api/webhooks/generic/${bot.id}`, body, {
+      "content-type": "application/json",
+      "x-berth-signature": hmacHex(secret, body),
+    });
+    expect(rejected.status).toBe(401);
+    // No workspace or automation run was created.
+    expect((await get(ctx.server, "/api/automations")).body.runs).toHaveLength(0);
   });
 
   it("only triggers enabled automations that match the bot and event", async () => {

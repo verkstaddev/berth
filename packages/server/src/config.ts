@@ -16,6 +16,8 @@ export interface ServerConfig {
   token: string;
   /** Extra browser origins allowed to call the API (same-origin is always allowed). */
   corsOrigins: string[];
+  /** Trust X-Forwarded-Proto from a TLS-terminating reverse proxy when checking same-origin requests. */
+  trustProxy: boolean;
   idleTimeoutMs: number;
   webDist: string;
   repoRoot: string;
@@ -57,6 +59,7 @@ export function resolveConfig(overrides: ServerConfigOverrides = {}): ServerConf
       .split(",")
       .map((value) => value.trim().replace(/\/+$/, ""))
       .filter(Boolean),
+    trustProxy: ["1", "true", "yes"].includes((process.env.BERTH_TRUST_PROXY ?? "").toLowerCase()),
     idleTimeoutMs: idleSeconds !== undefined ? Math.max(0, idleSeconds * 1000) : 120_000,
     webDist: path.join(repoRoot, "apps/web/dist"),
     repoRoot,

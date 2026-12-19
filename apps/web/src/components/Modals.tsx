@@ -563,6 +563,7 @@ export function SettingsModal({ onClose, onSaved }: SettingsModalProps) {
           <div className="agent-list">
             {agents.map((agent) => {
               const edit = agentEdits[agent.id] ?? { name: agent.name, command: agent.command, description: agent.description ?? "" };
+              const isPluginAgent = agent.id.startsWith("plugin:");
               return (
                 <div className="agent-edit-row" key={agent.id}>
                   <label>
@@ -570,6 +571,7 @@ export function SettingsModal({ onClose, onSaved }: SettingsModalProps) {
                     <input
                       aria-label={`Name for ${agent.id}`}
                       value={edit.name}
+                      disabled={isPluginAgent}
                       onChange={(event) => setAgentEdits((current) => ({ ...current, [agent.id]: { ...edit, name: event.target.value } }))}
                     />
                   </label>
@@ -579,6 +581,7 @@ export function SettingsModal({ onClose, onSaved }: SettingsModalProps) {
                       aria-label={`Command for ${agent.id}`}
                       value={edit.command}
                       spellCheck={false}
+                      disabled={isPluginAgent}
                       onChange={(event) => setAgentEdits((current) => ({ ...current, [agent.id]: { ...edit, command: event.target.value } }))}
                     />
                   </label>
@@ -886,6 +889,7 @@ export function IntegrationsPanel({ onClose, onStartFromIssue, onOpenSettings }:
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [items, setItems] = useState<(GitHubIssue | GitHubPull | LinearIssue)[]>([]);
   const [repositories, setRepositories] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -894,17 +898,19 @@ export function IntegrationsPanel({ onClose, onStartFromIssue, onOpenSettings }:
     setLoading(true);
     setError(null);
     const path = tab === "github-issues" ? "/api/integrations/github/issues" : tab === "github-pulls" ? "/api/integrations/github/pulls" : "/api/integrations/linear/issues";
-    void api<{ configured: boolean; items: (GitHubIssue | GitHubPull | LinearIssue)[]; repositories?: string[] }>(path)
+    void api<{ configured: boolean; items: (GitHubIssue | GitHubPull | LinearIssue)[]; repositories?: string[]; errors?: string[] }>(path)
       .then((result) => {
         if (cancelled) return;
         setConfigured(result.configured);
         setItems(result.items);
         setRepositories(result.repositories ?? []);
+        setWarnings(result.errors ?? []);
       })
       .catch((cause) => {
         if (cancelled) return;
         setConfigured(true);
         setItems([]);
+        setWarnings([]);
         setError(cause instanceof Error ? cause.message : "Could not load items");
       })
       .finally(() => {
@@ -931,6 +937,11 @@ export function IntegrationsPanel({ onClose, onStartFromIssue, onOpenSettings }:
         ))}
       </div>
       {loading && <div className="panel-loading">Loading {provider} items…</div>}
+      {!loading && warnings.length > 0 && (
+        <div className="panel-warning" role="status">
+          <Icon name="alert" size={14} /> Some repositories could not be loaded: {warnings.join("; ")}
+        </div>
+      )}
       {error && <div className="panel-error" role="alert"><Icon name="alert" size={15} />{error}</div>}
       {!loading && !error && configured === false && (
         <div className="panel-empty">

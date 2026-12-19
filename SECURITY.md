@@ -43,6 +43,14 @@ covered by tests:
   over timestamp and body, with a replay window), Linear (HMAC-SHA256) and
   generic webhooks (`X-Berth-Signature`) are verified with timing-safe
   comparisons before any run starts. A missing or wrong signature returns 401.
+- **No wildcard CORS or cross-site writes.** Requests from another browser origin
+  are refused with 403 unless that exact origin is listed in
+  `BERTH_CORS_ORIGINS`. This blocks a random web page from driving a local
+  server, even when no bearer token is configured. Same-origin requests and
+  non-browser clients without an `Origin` header (CLI, webhooks) still work.
+- **Reverse proxies are opt-in.** `X-Forwarded-Proto` is ignored unless
+  `BERTH_TRUST_PROXY=1` is set, so a direct client cannot spoof the scheme.
+  Enable it only when Berth listens behind a proxy you control.
 - **No shell injection from task text.** Agent commands are shell templates.
   `{prompt}` is replaced with a shell-quoted value in an environment variable,
   and task text, file names, review notes and webhook fields are never
@@ -72,8 +80,9 @@ covered by tests:
 - Bot runs and scheduled automations run with the same OS user as the server.
   Treat the bot definitions and webhook secrets as trusted configuration.
 - The browser preview fetches http(s) URLs on the server and renders the result
-  in a sandboxed iframe. Do not point it at untrusted URLs on a server that
-  holds secrets; the sandbox blocks same-origin access, but the fetch itself
-  happens from the server.
+  in a sandboxed iframe. It only accepts loopback and private-network targets
+  (re-checked on every redirect) and refuses credentials in URLs, but a page
+  you preview still came from your local or LAN network. Only preview sites you
+  trust.
 - Remote connections from the web UI store the remote URL and token in the
   browser's `localStorage`. Use a dedicated token and HTTPS.

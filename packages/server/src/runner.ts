@@ -48,6 +48,8 @@ export interface SessionManagerDeps {
   store: Store;
   bus: EventBus;
   config: ServerConfig;
+  /** Resolves built-in, user and plugin agent commands. Defaults to the store only. */
+  resolveAgent?: (id: string) => ReturnType<Store["getAgent"]>;
 }
 
 const STRIPPED_ENV = ["BERTH_TOKEN", "GITHUB_TOKEN", "LINEAR_TOKEN", "BERTH_INTERNAL_TOKEN", "BERTH_WEBHOOK_SECRET"];
@@ -167,7 +169,7 @@ export class SessionManager {
     }
 
     const agentConfigId = options.agentConfigId ?? session.agent_config_id ?? workspace.agent_config_id;
-    const agent = store.getAgent(agentConfigId);
+    const agent = this.deps.resolveAgent ? this.deps.resolveAgent(agentConfigId) : store.getAgent(agentConfigId);
     if (!agent) throw new AppError(400, "No agent command is configured for this session.");
 
     const message = store.addMessage(session.id, workspace.id, "user", content);

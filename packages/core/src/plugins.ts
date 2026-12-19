@@ -45,8 +45,8 @@ export function validatePluginManifest(input: unknown): PluginManifest {
   if (!/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version)) throw new PluginError("manifest.version must be semver");
   const description = typeof raw.description === "string" ? raw.description.trim().slice(0, 300) : "";
   const type = raw.type;
-  if (type !== "theme" && type !== "agent" && type !== "integration") {
-    throw new PluginError("manifest.type must be theme, agent or integration");
+  if (type !== "theme" && type !== "agent") {
+    throw new PluginError("manifest.type must be theme or agent");
   }
   const manifest: PluginManifest = { id, name, version, description, type };
   if (type === "theme") {

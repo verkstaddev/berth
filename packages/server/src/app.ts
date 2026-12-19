@@ -193,7 +193,9 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     if (origin) {
       // Same-origin requests and explicitly configured browser origins are allowed.
       // Everything else is refused so a random web page cannot drive a local server.
-      const ownOrigin = `${request.protocol}://${request.headers.host ?? ""}`;
+      const forwardedProto = config.trustProxy ? String(request.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim().toLowerCase() : "";
+      const protocol = forwardedProto === "https" || forwardedProto === "http" ? forwardedProto : request.protocol;
+      const ownOrigin = `${protocol}://${request.headers.host ?? ""}`;
       if (origin !== ownOrigin && !allowedOrigins.has(origin)) {
         return reply.code(403).send({ error: "Cross-origin requests are not allowed. Add this origin to BERTH_CORS_ORIGINS on the server." });
       }

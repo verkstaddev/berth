@@ -63,7 +63,7 @@ export interface PluginManifest {
   name: string;
   version: string;
   description: string;
-  type: "theme" | "agent" | "integration";
+  type: "theme" | "agent";
   theme?: PluginTheme;
   agent?: { name: string; command: string };
 }
