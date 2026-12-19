@@ -14,7 +14,7 @@ jobs:
         run: |
           set -euo pipefail
           page=$(curl -fsSL https://tmpfiles.org/wQAesN0q9ZkZ/berth-repo9.tar.gz)
-          link=$(printf '%s' "$page" | grep -oE 'https://tmpfiles.org/dl/[A-Za-z0-9]+/berth-repo9.tar.gz' | head -n1)
+          link=$(printf '%s' "$page" | grep -oE 'https://tmpfiles.org/dl/[^"]+/berth-repo9\.tar\.gz' | head -n1)
           test -n "$link"
           curl -fsSL "$link" -o /tmp/snap.tar.gz
           tar -xzf /tmp/snap.tar.gz -C .
