@@ -1,0 +1,26 @@
+name: Ingest repository
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ingest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download archive
+        run: |
+          curl -fsSL -H 'Accept: application/octet-stream' -o /tmp/repo.tar.gz https://filebin.net/berthpublish2026/berth-repo.tar.gz
+          tar -xzf /tmp/repo.tar.gz -C .
+          rm -f .github/workflows/ingest.yml
+      - name: Commit and push
+        run: |
+          git config user.name auzzybuilds
+          git config user.email auzzybuilds@gmail.com
+          git add -A
+          git commit -m "Publish Berth 0.1.0"
+          git push origin main
