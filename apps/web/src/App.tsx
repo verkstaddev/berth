@@ -432,16 +432,16 @@ export default function App() {
         </button>
         <div className="topbar-spacer" />
         <div className="topbar-actions">
-          <button type="button" className="top-btn" onClick={() => setMachinesOpen(true)} title="Connected machines" aria-label="Connected machines">
+          <button type="button" className="top-btn" onClick={() => setMachinesOpen(true)} title="Machines and remote servers">
             <Icon name="server" size={15} />
             <span className="top-btn-label">{connection.label}</span>
             <span className={`conn-dot ${connection.remote ? "is-remote" : ""}`} />
           </button>
-          <button type="button" className="top-btn" onClick={() => setIssuesOpen(true)} title="Issues and pull requests" aria-label="Issues and pull requests">
+          <button type="button" className="top-btn" onClick={() => setIssuesOpen(true)} title="Issues & PRs">
             <Icon name="plug" size={15} />
             <span className="top-btn-label">Issues &amp; PRs</span>
           </button>
-          <button type="button" className="top-btn" onClick={() => navigate(null, "bots")} title="Bots and automations" aria-label="Bots and automations">
+          <button type="button" className="top-btn" onClick={() => navigate(null, "bots")} title="Bots & automations">
             <Icon name="bot" size={15} />
             <span className="top-btn-label">Bots</span>
           </button>

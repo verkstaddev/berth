@@ -297,6 +297,7 @@ Scores: Spec 5, Design 4, Correctness 5, Quality 4. Focus: final gate. Findings 
 - `pnpm test`: 442 tests in 17 files pass (run twice after the flaky test fix).
 - `pnpm benchmark`: pass; `docs/BENCHMARKS.md` regenerated from the final build.
 - `cargo check --offline` in `apps/desktop/src-tauri`: pass.
-- Local Playwright e2e and `pnpm demo`: not run successfully in this environment (driver unavailable earlier); CI runs Playwright on GitHub.
+- The first CI run after the round 20 fixes passed Quality and Desktop but failed two Playwright tests: round 13 `aria-label` values had overridden the visible topbar button names ("Bots", "Issues & PRs", the local machine label). The labels were removed so visible text is the accessible name again, and the final CI run passed all three jobs.
+- Local Playwright e2e and `pnpm demo`: not run successfully in this environment (the local Playwright driver fails to start tests here); CI runs the 16 Playwright tests on GitHub and passed them on the final commit.
 - Fresh demo video/screenshots were not re-recorded; existing files are from the previous UI revision. Run `pnpm demo` locally to refresh them.
 
