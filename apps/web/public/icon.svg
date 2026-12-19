@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Berth">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d2733"/>
+      <stop offset="1" stop-color="#07141b"/>
+    </linearGradient>
+    <linearGradient id="sail" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff987d"/>
+      <stop offset="1" stop-color="#ff6a45"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <path d="M31 12c9 5 14 13 15 24H31V12z" fill="url(#sail)"/>
+  <path d="M28 19c-6 4-10 10-11 17h11V19z" fill="#57d3c8" opacity="0.9"/>
+  <path d="M12 42c4 3 8 3 12 0s8-3 12 0 8 3 12 0 4-2 6-1" fill="none" stroke="#e9f1f4" stroke-width="3" stroke-linecap="round"/>
+  <path d="M15 50c4 3 8 3 12 0s8-3 12 0 6 2 9 0" fill="none" stroke="#57d3c8" stroke-width="2.4" stroke-linecap="round" opacity="0.75"/>
+</svg>

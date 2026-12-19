@@ -1,0 +1,26 @@
+[package]
+name = "berth-desktop"
+version = "0.1.0"
+description = "Berth desktop shell: starts or connects to the local Berth server and shows its workspace UI."
+authors = ["auzzybuilds"]
+edition = "2021"
+rust-version = "1.77.2"
+license = "MIT"
+
+[lib]
+name = "berth_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[features]
+# Tauri enables this for release bundles so the web assets are served from the
+# app itself instead of the dev URL.
+custom-protocol = ["tauri/custom-protocol"]

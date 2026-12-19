@@ -1,0 +1,10 @@
+{
+  "name": "@berth/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "^1.50.1",
+    "ffmpeg-static": "^5.2.0"
+  }
+}

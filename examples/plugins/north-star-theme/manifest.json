@@ -1,0 +1,32 @@
+{
+  "id": "north-star",
+  "name": "North Star",
+  "version": "1.0.0",
+  "description": "A cool indigo night theme for Berth with a violet accent and bright cyan signals.",
+  "type": "theme",
+  "theme": {
+    "id": "north-star",
+    "name": "North Star",
+    "colors": {
+      "bg": "#0b1020",
+      "bg-2": "#10172c",
+      "panel": "#141c35",
+      "panel-2": "#1a2443",
+      "panel-3": "#223054",
+      "border": "rgba(150, 170, 230, 0.16)",
+      "border-strong": "rgba(150, 170, 230, 0.32)",
+      "text": "#edf0fb",
+      "muted": "#9aa5c8",
+      "faint": "#7480a8",
+      "accent": "#8b7bff",
+      "accent-2": "#a397ff",
+      "accent-contrast": "#0b0b1f",
+      "teal": "#5fd4e8",
+      "green": "#6fe0a5",
+      "yellow": "#f3cf72",
+      "red": "#ff7d8d",
+      "blue": "#7fb6ff",
+      "purple": "#c7a3ff"
+    }
+  }
+}

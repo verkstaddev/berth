@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default permissions for the main Berth window. Only Tauri core window and event permissions are granted; no shell, filesystem, updater or HTTP permissions.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

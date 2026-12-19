@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Berth",
+  "version": "0.1.0",
+  "identifier": "dev.berth.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm --filter @berth/web build && pnpm -w start",
+    "devUrl": "http://127.0.0.1:4317",
+    "beforeBuildCommand": "pnpm --filter @berth/web build",
+    "frontendDist": "../../../apps/web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Berth",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "center": true,
+        "visible": false,
+        "focus": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http: https: ws: wss:; frame-src http: https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "Local-first workspace for a fleet of coding agents.",
+    "longDescription": "Berth runs CLI coding agents in parallel git worktrees on your own machine. It includes a live chat and terminal, diff review with line notes, a browser panel, bots, schedules, and a phone-friendly web UI. The desktop shell starts or connects to the local Berth server.",
+    "copyright": "Copyright © 2026 auzzybuilds",
+    "publisher": "auzzybuilds",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

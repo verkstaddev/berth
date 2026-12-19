@@ -1,0 +1,11 @@
+{
+  "id": "fake-reviewer",
+  "name": "Fake reviewer agent",
+  "version": "1.0.0",
+  "description": "Example agent plugin that registers a bundled deterministic fake agent as a selectable agent command.",
+  "type": "agent",
+  "agent": {
+    "name": "Fake reviewer (demo)",
+    "command": "node \"{pluginDir}/agent.mjs\" {prompt}"
+  }
+}
