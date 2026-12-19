@@ -126,6 +126,7 @@ function errorMessage(error: unknown): string {
 }
 
 export class WorkspaceService {
+  private readonly busyWorkspaces = new Set<string>();
   readonly sessions: SessionManager;
   integrations: GitHubIntegration | null = null;
 
@@ -400,13 +401,23 @@ export class WorkspaceService {
   }
 
   async createWorkspace(input: CreateWorkspaceInput): Promise<WorkspaceView> {
+    if (typeof input.projectId !== "string" || !input.projectId.trim()) throw new AppError(400, "projectId is required");
     const project = this.getProject(input.projectId);
     const task = (asString(input.task, "task", { max: 8000 }) ?? "").trim();
     const title = (asString(input.title, "title", { max: 120 }) ?? firstLine(task, 80) ?? "").trim() || "Untitled workspace";
-    const agentConfigId = input.agentConfigId ?? "fake-agent";
+    if (input.agentConfigId !== undefined && typeof input.agentConfigId !== "string") throw new AppError(400, "agentConfigId must be a string");
+    const agentConfigId = (input.agentConfigId ?? "fake-agent").trim() || "fake-agent";
     this.getAgent(agentConfigId);
+    if (input.parentId !== undefined && typeof input.parentId !== "string") throw new AppError(400, "parentId must be a string");
     if (input.parentId) this.getWorkspaceRow(input.parentId);
+    if (input.baseBranch !== undefined && typeof input.baseBranch !== "string") throw new AppError(400, "baseBranch must be a string");
     const baseBranch = (input.baseBranch ?? project.default_branch).trim();
+    if (!baseBranch) throw new AppError(400, "baseBranch is required");
+    if (input.source !== undefined && input.source !== null && typeof input.source !== "string") throw new AppError(400, "source must be a string");
+    if (input.sourceRef !== undefined && input.sourceRef !== null && typeof input.sourceRef !== "string") throw new AppError(400, "sourceRef must be a string");
+    if (input.initialMessage !== undefined && typeof input.initialMessage !== "string") throw new AppError(400, "initialMessage must be a string");
+    const initial = (input.initialMessage ?? (input.start ? task : "")).trim();
+    if (initial.length > 100_000) throw new AppError(400, "content is longer than 100000 characters");
     if (!(await refExists(project.repo_path, `refs/heads/${baseBranch}`))) {
       throw new AppError(400, `Base branch not found: ${baseBranch}`);
     }
@@ -443,11 +454,25 @@ export class WorkspaceService {
       created_at: now,
       updated_at: now,
     };
-    this.store.createWorkspace(workspace);
-    this.bus.emit({ type: "workspace", workspace });
-    const initial = input.initialMessage ?? (input.start ? task : "");
-    if (initial && initial.trim()) {
-      this.sendMessage(id, { content: initial, newSession: true, agentConfigId });
+    try {
+      this.store.createWorkspace(workspace);
+      this.bus.emit({ type: "workspace", workspace });
+      if (initial) {
+        this.sendMessage(id, { content: initial, newSession: true, agentConfigId });
+      }
+    } catch (error) {
+      // Do not leave a worktree or row behind when the first message or row insert fails.
+      try {
+        this.store.db.prepare("DELETE FROM workspaces WHERE id = ?").run(id);
+      } catch {
+        // Ignore cleanup failures.
+      }
+      try {
+        await dropWorktree({ repo: project.repo_path, worktreesRoot: this.config.worktreesRoot, id, recordedPath: created.path, branch: created.branch, deleteBranch: true });
+      } catch {
+        // Doctor cleanup can remove a leftover worktree later.
+      }
+      throw error;
     }
     return this.view(this.getWorkspaceRow(id));
   }
@@ -492,11 +517,14 @@ export class WorkspaceService {
 
   async keepWorkspace(id: string, mode: KeepMode = "merge", commitMessage?: string): Promise<{ workspace: WorkspaceView; result: KeepResult }> {
     const workspace = this.getWorkspaceRow(id);
+    if (commitMessage !== undefined && typeof commitMessage !== "string") throw new AppError(400, "commitMessage must be a string");
     if (workspace.state === "kept") throw new ConflictError("Workspace is already kept");
     if (workspace.state === "dropped") throw new ConflictError("Workspace was dropped");
+    if (this.busyWorkspaces.has(id)) throw new ConflictError("Another operation is already in progress for this workspace");
+    this.busyWorkspaces.add(id);
     const project = this.getProject(workspace.project_id);
-    await this.sessions.stopWorkspaceSessions(id, "keep");
     try {
+      await this.sessions.stopWorkspaceSessions(id, "keep");
       const result = await keepWorktree({
         repo: project.repo_path,
         worktreesRoot: this.config.worktreesRoot,
@@ -526,6 +554,8 @@ export class WorkspaceService {
       if (error instanceof GitConflictError) throw new AppError(409, message, { files: error.files, kind: "merge_conflict" });
       if (error instanceof GitKeepError || error instanceof PathSafetyError || error instanceof GitError) throw new AppError(409, message);
       throw error;
+    } finally {
+      this.busyWorkspaces.delete(id);
     }
   }
 
@@ -533,9 +563,11 @@ export class WorkspaceService {
     const workspace = this.getWorkspaceRow(id);
     if (workspace.state === "dropped") return this.view(workspace);
     if (workspace.state === "kept") throw new ConflictError("Workspace was kept; its worktree is already removed.");
+    if (this.busyWorkspaces.has(id)) throw new ConflictError("Another operation is already in progress for this workspace");
+    this.busyWorkspaces.add(id);
     const project = this.getProject(workspace.project_id);
-    await this.sessions.stopWorkspaceSessions(id, "drop");
     try {
+      await this.sessions.stopWorkspaceSessions(id, "drop");
       await dropWorktree({
         repo: project.repo_path,
         worktreesRoot: this.config.worktreesRoot,
@@ -549,6 +581,8 @@ export class WorkspaceService {
       this.markInterruptedAfterFailedAction(id, message);
       if (error instanceof GitKeepError || error instanceof PathSafetyError || error instanceof GitError) throw new AppError(409, message);
       throw error;
+    } finally {
+      this.busyWorkspaces.delete(id);
     }
     fs.rmSync(path.join(this.config.attachmentsDir, workspace.id), { recursive: true, force: true });
     const updated = this.store.updateWorkspace(id, { state: "dropped", needs_reason: null, updated_at: nowIso() });

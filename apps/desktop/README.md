@@ -54,6 +54,8 @@ cargo tauri dev     # runs `pnpm --filter @berth/web build && pnpm -w start`, wa
 cargo tauri build   # builds the web UI and bundles the app for this OS
 ```
 
+The bundle does not embed Node or a Berth server executable. On a machine without a checkout, provide a `berth` server binary with `BERTH_SERVER_BIN` (or next to the desktop executable / on `PATH`); otherwise the window opens but cannot start a local server, so start `berth serve` yourself or point `BERTH_URL` at a remote server. Child server logs go to `$BERTH_HOME/desktop-server.log` (or the temp directory's `berth/desktop-server.log`).
+
 `cargo tauri dev` expects `pnpm` on `PATH`; the `beforeDevCommand` builds the web UI and starts the shared server, so the shell attaches to it and does not spawn a second one.
 
 ## Check

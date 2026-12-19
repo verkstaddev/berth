@@ -287,17 +287,31 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
         throw new CliError(`Could not listen on ${host}:${port}: ${errorText(error)}`);
       }
       const shownHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
-      out(`Berth ${CLI_VERSION} is running at http://${shownHost}:${port}\n`);
+      const address = server.app.server.address();
+      const boundPort = address && typeof address === "object" ? address.port : port;
+      out(`Berth ${CLI_VERSION} is running at http://${shownHost}:${boundPort}\n`);
       out(`Data folder: ${server.config.home}\n`);
       out(token ? "Bearer token: required (from BERTH_TOKEN or --token).\n" : "Bearer token: not set (loopback only).\n");
       const closed = new Promise<void>((resolve) => {
         server.app.server.once("close", () => resolve());
       });
+      let shuttingDown = false;
       const shutdown = (): void => {
-        void server.app.close();
+        if (shuttingDown) {
+          out("Forcing exit.\n");
+          process.exit(1);
+        }
+        shuttingDown = true;
+        out("Shutting down…\n");
+        const raw = server.app.server as unknown as { closeIdleConnections?: () => void; closeAllConnections?: () => void };
+        raw.closeIdleConnections?.();
+        const closing = server.app.close();
+        // Open SSE and WebSocket streams would otherwise keep app.close() waiting forever.
+        raw.closeAllConnections?.();
+        void closing;
       };
-      process.once("SIGINT", shutdown);
-      process.once("SIGTERM", shutdown);
+      process.on("SIGINT", shutdown);
+      process.on("SIGTERM", shutdown);
       await closed;
       process.removeListener("SIGINT", shutdown);
       process.removeListener("SIGTERM", shutdown);
@@ -313,6 +327,7 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
       const port = Number(options.port ?? context.env.BERTH_PORT ?? 4317);
       const host = options.host ?? context.env.BERTH_HOST ?? "127.0.0.1";
       const token = context.env.BERTH_TOKEN ?? "";
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new CliError("Port must be between 1 and 65535 for `berth up`.");
       if (!isLoopbackHost(host) && !token) throw new CliError("Refusing to bind a non-loopback host without BERTH_TOKEN.");
       const shownHost = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
       const url = `http://${shownHost}:${port}`;
@@ -330,11 +345,20 @@ export async function runCli(argv: string[], io: Partial<CliIO> = {}): Promise<n
       }
       const bin = path.join(path.dirname(fileURLToPath(import.meta.url)), "bin.js");
       if (!fs.existsSync(bin)) throw new CliError(`Cannot find ${bin}; build the CLI with \`pnpm build\` first.`);
+      const logPath = path.join(berthHome(context.env), "berth.log");
+      let logFd: number | null = null;
+      try {
+        fs.mkdirSync(path.dirname(logPath), { recursive: true });
+        logFd = fs.openSync(logPath, "a");
+      } catch {
+        logFd = null;
+      }
       const child = spawn(process.execPath, [bin, "serve", "--port", String(port), "--host", host], {
         detached: true,
-        stdio: "ignore",
+        stdio: ["ignore", logFd ?? "ignore", logFd ?? "ignore"],
         env: { ...context.env, BERTH_HOME: berthHome(context.env) },
       });
+      if (logFd !== null) fs.closeSync(logFd);
       child.unref();
       const deadline = Date.now() + 10_000;
       while (Date.now() < deadline) {

@@ -1,4 +1,4 @@
-import { addProject, createWorkspace, expect, openWorkspace, screenshotsDir, test, waitForWorkspace } from "./fixtures.js";
+import { addProject, createWorkspace, expect, openWorkspace, test, waitForWorkspace } from "./fixtures.js";
 import fs from "node:fs";
 
 test.describe("phone width and installable PWA", () => {
@@ -17,7 +17,7 @@ test.describe("phone width and installable PWA", () => {
     await expect(page.locator(".topbar")).toBeVisible();
     const homeOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(homeOverflow).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: `${screenshotsDir}/dashboard-mobile.png` });
+    await page.screenshot({ path: `test-results/dashboard-mobile.png` });
 
     // The sidebar is a drawer at phone width.
     await page.getByRole("button", { name: "Open sidebar" }).click();
@@ -28,7 +28,7 @@ test.describe("phone width and installable PWA", () => {
     await expect(page.locator(".needs-banner")).toBeVisible();
     const workspaceOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(workspaceOverflow).toBeLessThanOrEqual(1);
-    await page.screenshot({ path: `${screenshotsDir}/workspace-mobile.png` });
+    await page.screenshot({ path: `test-results/workspace-mobile.png` });
 
     // Reply from the phone chat.
     const composer = page.getByLabel("Message the agent");
@@ -110,10 +110,10 @@ test.describe("desktop visuals", () => {
     await createWorkspace(berth, project.id, { title: "Fix onboarding copy", task: "Question about the onboarding copy [question]" });
     await createWorkspace(berth, project.id, { title: "Add greeting CLI flag", task: "Add the flag [file=greeting.txt] [content=Hello from the fleet]" });
     await createWorkspace(berth, project.id, { title: "Review docs links", task: "Review docs.", start: false });
-    fs.mkdirSync(screenshotsDir, { recursive: true });
+    fs.mkdirSync("test-results", { recursive: true });
     await page.goto(berth.baseUrl, { waitUntil: "domcontentloaded" });
     await expect(page.locator(".ws-card")).toHaveCount(3);
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `${screenshotsDir}/dashboard-desktop.png` });
+    await page.screenshot({ path: "test-results/dashboard-desktop.png" });
   });
 });

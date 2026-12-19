@@ -181,6 +181,8 @@ export class SessionManager {
       active.session.needs_reason = null;
       store.updateSession(session.id, { needs_reason: null });
       if (active.child.stdin.writable) active.child.stdin.write(`${content}\n`);
+      // A follow-up is activity too; do not let the previous idle timer mark the workspace as needing input.
+      this.armIdleTimer(active);
       const updatedSession = store.getSession(session.id);
       this.emitSession(updatedSession);
       this.setWorkspaceState(workspace.id, "working", null);

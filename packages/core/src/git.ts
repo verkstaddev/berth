@@ -121,6 +121,10 @@ export async function defaultBranch(repo: string): Promise<string> {
   if (branch) return branch;
   if (await refExists(repo, "refs/heads/main")) return "main";
   if (await refExists(repo, "refs/heads/master")) return "master";
+  // Detached HEAD: fall back to the most recently updated local branch.
+  const listed = await git(["for-each-ref", "--format=%(refname:short)", "--sort=-committerdate", "--count=1", "refs/heads"], repo, { allowExit: [1, 128] });
+  const candidate = listed.stdout.trim();
+  if (candidate) return candidate;
   throw new GitError("Repository has no commits on a branch");
 }
 
@@ -529,6 +533,7 @@ export interface WorkspaceFile {
 /** Read a file from the worktree. Symlinks and `..` cannot escape the worktree root. */
 export function readWorkspaceFile(worktree: string, relativePath: string, maxBytes = 12 * 1024 * 1024): WorkspaceFile {
   if (relativePath.includes("\0") || path.isAbsolute(relativePath)) throw new PathSafetyError("Invalid file path");
+  if (relativePath.split(/[\\/]+/).includes(".git")) throw new PathSafetyError("Invalid file path");
   const root = fs.realpathSync(worktree);
   const candidate = path.resolve(root, relativePath);
   if (!isPathInside(root, candidate)) throw new PathSafetyError("File path is outside the workspace");

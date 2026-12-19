@@ -13,6 +13,7 @@
 //! The web UI works in any plain browser. This shell is optional.
 
 use std::env;
+use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -102,6 +103,10 @@ fn server_url() -> Option<Url> {
 /// Returns the port when `url` points at this machine, so we may start a
 /// local server for it. Remote URLs are loaded as-is and never spawn anything.
 fn loopback_port(url: &Url) -> Option<u16> {
+    // The local server speaks plain HTTP; an https loopback URL is left alone rather than spawning a mismatched server.
+    if url.scheme() != "http" {
+        return None;
+    }
     let host = url.host_str()?;
     let port = url.port_or_known_default().unwrap_or(DEFAULT_PORT);
     if host.eq_ignore_ascii_case("localhost") {
@@ -237,9 +242,23 @@ fn spawn_local_server(port: u16) -> Option<Child> {
     command
         .args(&args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
         .env("BERTH_PORT", port.to_string());
+    let log_path = env::var_os("BERTH_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| env::temp_dir().join("berth"))
+        .join("desktop-server.log");
+    if let Some(parent) = log_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    match OpenOptions::new().create(true).append(true).open(&log_path) {
+        Ok(file) => {
+            let stderr = file.try_clone().map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+            command.stdout(Stdio::from(file)).stderr(stderr);
+        }
+        Err(_) => {
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+        }
+    }
     if env::var_os("BERTH_HOST").is_none() {
         command.env("BERTH_HOST", "127.0.0.1");
     }

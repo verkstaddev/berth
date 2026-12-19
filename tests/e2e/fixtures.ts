@@ -112,10 +112,7 @@ export async function startTestApp(options: StartOptions = {}): Promise<TestApp>
         const raw = server.app.server as unknown as { closeAllConnections?: () => void; closeIdleConnections?: () => void };
         raw.closeAllConnections?.();
         raw.closeIdleConnections?.();
-        await Promise.race([
-          server.app.close(),
-          new Promise<void>((resolve) => setTimeout(resolve, 4000)),
-        ]);
+        await server.app.close();
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
       }

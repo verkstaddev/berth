@@ -231,6 +231,7 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
   workspaces.sessions.reconcileOnStartup();
   orchestrator.reconcileOnStartup();
   bots.reconcileOnStartup();
+  automations.reconcileOnStartup();
   automations.startScheduler(config.schedulerIntervalMs);
 
   const api: BerthServer = { app, config, store, bus, workspaces, integrations, bots, automations, orchestrator, doctor };
@@ -269,14 +270,38 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
   });
 
   // Preserve the exact bytes of webhook payloads sent as text/plain or other non-JSON types.
+  app.addContentTypeParser("text/plain", { parseAs: "buffer" }, (request, body, done) => {
+    const buffer = body as Buffer;
+    (request as RawRequest).rawBody = buffer;
+    done(null, buffer.toString("utf8"));
+  });
   app.addContentTypeParser("*", { parseAs: "buffer" }, (request, body, done) => {
     const buffer = body as Buffer;
     (request as RawRequest).rawBody = buffer;
-    const type = String(request.headers["content-type"] ?? "").toLowerCase();
-    done(null, type.startsWith("text/") ? buffer.toString("utf8") : buffer);
+    done(null, buffer);
   });
 
   const allowedOrigins = new Set(config.corsOrigins.map((origin) => origin.replace(/\/+$/, "")));
+  const sseStreams = new Set<http.ServerResponse>();
+  const wsSockets = new Set<{ close: (code?: number, reason?: string) => void }>();
+  app.addHook("preClose", async () => {
+    for (const stream of sseStreams) {
+      try {
+        stream.end();
+        stream.socket?.destroy();
+      } catch {
+        // Stream already closed.
+      }
+    }
+    sseStreams.clear();
+    for (const socket of wsSockets) {
+      try {
+        socket.close(1001, "Server shutting down");
+      } catch {
+        // Socket already closed.
+      }
+    }
+  });
   app.addHook("onRequest", async (request, reply) => {
     const pathname = request.url.split("?")[0] ?? "";
     const hostHeader = request.headers.host;
@@ -537,7 +562,23 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     const { provider, botId } = paramsOf(request);
     const headers = request.headers as Record<string, string | string[] | undefined>;
     const raw = rawBodyOf(request);
-    const payload = asRecord(request.body);
+    let payload: Record<string, unknown>;
+    if (typeof request.body === "string") {
+      try {
+        payload = asRecord(JSON.parse(request.body));
+      } catch {
+        payload = { text: request.body };
+      }
+    } else if (Buffer.isBuffer(request.body)) {
+      const text = request.body.toString("utf8");
+      try {
+        payload = asRecord(JSON.parse(text));
+      } catch {
+        payload = { text };
+      }
+    } else {
+      payload = asRecord(request.body);
+    }
     let result;
     if (provider === "slack") result = await bots.handleSlackWebhook(botId!, headers, raw, payload);
     else if (provider === "linear") result = await bots.handleLinearWebhook(botId!, headers, raw, payload);
@@ -722,7 +763,9 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
     const off = bus.on(send);
     const ping = setInterval(() => reply.raw.write(": ping\n\n"), 15_000);
     ping.unref?.();
+    sseStreams.add(reply.raw);
     request.raw.on("close", () => {
+      sseStreams.delete(reply.raw);
       off();
       clearInterval(ping);
     });
@@ -730,6 +773,8 @@ export async function createBerthServer(overrides: ServerConfigOverrides = {}): 
 
   // WebSocket terminal stream ------------------------------------------------
   app.get("/ws", { websocket: true }, (socket, request) => {
+    wsSockets.add(socket as unknown as { close: (code?: number, reason?: string) => void });
+    socket.on("close", () => wsSockets.delete(socket as unknown as { close: (code?: number, reason?: string) => void }));
     const url = new URL(request.url, "http://localhost");
     const hostHeader = request.headers.host;
     if (!isTrustedHost(hostHeader, config.allowedHosts)) {

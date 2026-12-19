@@ -621,6 +621,14 @@ export class Store {
     return this.getAutomationRun(id);
   }
 
+  listRunningAutomationRuns(): AutomationRunRow[] {
+    return this.all<AutomationRunRow>("SELECT * FROM automation_runs WHERE status = 'running'");
+  }
+
+  listRunningBotRuns(): BotRunRow[] {
+    return this.all<BotRunRow>("SELECT * FROM bot_runs WHERE status = 'running'");
+  }
+
   listAutomationRuns(automationId?: string, limit = 50): AutomationRunRow[] {
     if (automationId) {
       return this.all<AutomationRunRow>("SELECT * FROM automation_runs WHERE automation_id = ? ORDER BY created_at DESC LIMIT ?", automationId, limit);

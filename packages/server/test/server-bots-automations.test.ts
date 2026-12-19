@@ -37,7 +37,8 @@ describe("webhook payload extraction", () => {
   it("extracts Slack app_mention events and ignores bot or empty messages", () => {
     const mention = extractSlackTask({ event: { type: "app_mention", text: "<@B1> add tests /berth", user: "U9" } });
     expect(mention).toEqual({ kind: "task", task: "add tests", user: "U9" });
-    expect(extractSlackTask({ event: { type: "message", text: "hello", user: "U1" } })).toEqual({ kind: "task", task: "hello", user: "U1" });
+    expect(extractSlackTask({ event: { type: "message", text: "hello", user: "U1", channel_type: "im" } })).toEqual({ kind: "task", task: "hello", user: "U1" });
+    expect(extractSlackTask({ event: { type: "message", text: "channel chatter", user: "U1", channel_type: "channel" } })).toBeNull();
     expect(extractSlackTask({ event: { type: "message", text: "hello", bot_id: "B1" } })).toBeNull();
     expect(extractSlackTask({ event: { type: "message", subtype: "channel_join", text: "joined" } })).toBeNull();
     expect(extractSlackTask({ event: { type: "reaction_added", text: "x" } })).toBeNull();
@@ -50,6 +51,10 @@ describe("webhook payload extraction", () => {
     expect(extractLinearTask({ type: "Issue", data: { title: "Only title" } })).toBe("Only title");
     expect(extractLinearTask({ type: "Project", data: { body: "nope" } })).toBeNull();
     expect(extractLinearTask({ type: "Comment", data: { body: "  " } })).toBeNull();
+    expect(extractLinearTask({ type: "Comment", action: "update", data: { body: "edited" } })).toBeNull();
+    expect(extractLinearTask({ type: "Issue", action: "remove", data: { title: "Gone" } })).toBeNull();
+    expect(extractLinearTask({ type: "Comment", action: "create", actor: { type: "application" }, data: { body: "bot comment" } })).toBeNull();
+    expect(extractLinearTask({ type: "Comment", action: "create", actor: { type: "user" }, data: { body: "@berth fix it" } })).toBe("fix it");
   });
 
   it("extracts GitHub issue opened tasks", () => {
@@ -67,6 +72,8 @@ describe("webhook payload extraction", () => {
     expect(extractGitHubTask("issue_comment", { action: "created", comment: { body: "just chatting" }, issue })).toBeNull();
     expect(extractGitHubTask("issue_comment", { action: "edited", comment: { body: "@berth x" }, issue })).toBeNull();
     expect(extractGitHubTask("issue_comment", { action: "created", comment: { body: "@berth" }, issue })).toBeNull();
+    expect(extractGitHubTask("issue_comment", { action: "created", comment: { body: "@berth retry", user: { type: "Bot" } }, issue })).toBeNull();
+    expect(extractGitHubTask("issues", { action: "opened", sender: { type: "Bot" }, issue: { title: "Bot issue", body: "x" } })).toBeNull();
   });
 
   it("interpolates trigger prompt placeholders", () => {
@@ -428,6 +435,23 @@ describe("bot webhooks", () => {
     const session = await get(ctx.server, `/api/sessions/${detail.body.sessions[0].id}`);
     expect(session.body.messages[0].content).toContain("disk almost full");
     expect(session.body.messages[0].content).toContain("## Trigger context");
+  });
+
+  it("preserves the raw body of a text/plain generic webhook", async () => {
+    const { bot, secret } = await makeBot("generic", { autoPr: false });
+    const body = "ship the release notes";
+    const response = await request(ctx.server, "POST", `/api/webhooks/generic/${bot.id}`, body, {
+      "content-type": "text/plain",
+      "x-berth-signature": hmacHex(secret, body),
+    });
+    expect(response.status).toBe(202);
+    const runs = await waitFor(
+      async () => (await get(ctx.server, "/api/bots")).body.runs as any[],
+      (list) => list.length === 1 && list[0].status !== "running",
+      { label: "text/plain webhook run" },
+    );
+    const workspace = await waitForWorkspace(ctx.server, runs[0].workspace_id, ["review"]);
+    expect(workspace.task).toBe("ship the release notes");
   });
 
   it("rejects a disabled bot with accepted=false and starts no run", async () => {

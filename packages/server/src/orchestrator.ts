@@ -25,20 +25,27 @@ export function parseWorkerPlan(text: string, maxWorkers: number): WorkerPlanIte
   const last = text.lastIndexOf("}");
   if (first !== -1 && last > first) candidates.push(text.slice(first, last + 1));
   candidates.push(text.trim());
-  let parsed: unknown = null;
+  let sawJson = false;
+  let raw: Record<string, unknown> | null = null;
   for (const candidate of candidates) {
+    let parsed: unknown;
     try {
       parsed = JSON.parse(candidate) as unknown;
-      break;
     } catch {
-      // Try the next candidate.
+      continue;
+    }
+    sawJson = true;
+    const record = asRecord(parsed);
+    if (Array.isArray(record.workers) && record.workers.length > 0) {
+      raw = record;
+      break;
     }
   }
-  if (parsed === null) throw new Error("No JSON plan found in the coordinator output");
-  const raw = asRecord(parsed);
-  if (!Array.isArray(raw.workers) || raw.workers.length === 0) throw new Error("Plan JSON needs a non-empty workers array");
+  if (!sawJson) throw new Error("No JSON plan found in the coordinator output");
+  if (!raw) throw new Error("Plan JSON needs a non-empty workers array");
+  const workersInput = raw.workers as unknown[];
   const workers: WorkerPlanItem[] = [];
-  for (const entry of raw.workers.slice(0, Math.max(1, maxWorkers))) {
+  for (const entry of workersInput.slice(0, Math.max(1, maxWorkers))) {
     const item = asRecord(entry);
     const title = typeof item.title === "string" ? item.title.trim() : "";
     const prompt = typeof item.prompt === "string" ? item.prompt.trim() : "";

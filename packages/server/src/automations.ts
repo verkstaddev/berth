@@ -44,11 +44,25 @@ export class AutomationService implements BotsAutomationLink {
   private settleForBotRun(botRun: BotRunRow): void {
     if (!botRun?.workspace_id || botRun.status === "running") return;
     const status = botRun.status === "needs_input" ? "needs_input" : botRun.status;
-    const pending = this.store
-      .listAutomationRuns(undefined, 500)
-      .filter((run) => run.workspace_id === botRun.workspace_id && run.status === "running");
+    const pending = this.store.listRunningAutomationRuns().filter((run) => run.workspace_id === botRun.workspace_id);
     for (const run of pending) {
       const updated = this.store.updateAutomationRun(run.id, { status, error: botRun.error ?? null });
+      if (updated) this.bus.emit({ type: "automation", run: updated });
+    }
+  }
+
+  /** Fail automation runs that were still marked running when the server stopped. */
+  reconcileOnStartup(): void {
+    for (const run of this.store.listRunningAutomationRuns()) {
+      if (run.workspace_id) {
+        const sessions = this.store.listSessions(run.workspace_id);
+        const latest = sessions[sessions.length - 1];
+        if (latest && this.bots && this.bots.workspaces.sessions.isRunning(latest.id)) continue;
+      }
+      const updated = this.store.updateAutomationRun(run.id, {
+        status: "failed",
+        error: "Server restarted while the automation run was in progress.",
+      });
       if (updated) this.bus.emit({ type: "automation", run: updated });
     }
   }

@@ -26,6 +26,9 @@ describe("worker plan parsing", () => {
   it("parses raw JSON and tight code fences", () => {
     expect(parseWorkerPlan('{"workers":[{"title":"One","prompt":"Do one"}]}', 4)).toEqual([{ title: "One", prompt: "Do one" }]);
     expect(parseWorkerPlan('```\n{"workers":[{"title":"Two","prompt":"Do two"}]}\n```', 4)).toEqual([{ title: "Two", prompt: "Do two" }]);
+    expect(
+      parseWorkerPlan('Example: ```json\n{"note":"not a plan"}\n```\nReal plan: ```json\n{"workers":[{"title":"Three","prompt":"Do three"}]}\n```', 4),
+    ).toEqual([{ title: "Three", prompt: "Do three" }]);
   });
 
   it("caps the plan at maxWorkers and trims fields", () => {

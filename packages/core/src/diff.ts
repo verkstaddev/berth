@@ -1,14 +1,47 @@
 import type { DiffFile, DiffHunk, DiffLine } from "./types.js";
 
-function cleanPath(raw: string): string | null {
-  let value = raw.trim();
-  if (value.startsWith('"') && value.endsWith('"')) {
-    try {
-      value = JSON.parse(value) as string;
-    } catch {
-      return null;
+/** Decode a git C-quoted path, including octal byte escapes for non-ASCII names. */
+function unquoteGitPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!(trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2)) return trimmed;
+  const inner = trimmed.slice(1, -1);
+  const bytes: number[] = [];
+  for (let index = 0; index < inner.length; index += 1) {
+    const character = inner[index]!;
+    if (character !== "\\") {
+      bytes.push(...Buffer.from(character, "utf8"));
+      continue;
     }
+    const next = inner[index + 1];
+    if (next === undefined) {
+      bytes.push(0x5c);
+      break;
+    }
+    if (/[0-7]/.test(next)) {
+      let octal = "";
+      let cursor = index + 1;
+      while (cursor < inner.length && octal.length < 3 && /[0-7]/.test(inner[cursor]!)) {
+        octal += inner[cursor];
+        cursor += 1;
+      }
+      bytes.push(parseInt(octal, 8) & 0xff);
+      index = cursor - 1;
+      continue;
+    }
+    const simple: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
+    if (simple[next] !== undefined) {
+      bytes.push(simple[next]!);
+      index += 1;
+      continue;
+    }
+    bytes.push(...Buffer.from(next, "utf8"));
+    index += 1;
   }
+  return Buffer.from(bytes).toString("utf8");
+}
+
+function cleanPath(raw: string): string | null {
+  let value = unquoteGitPath(raw);
   // Git appends a tab and timestamp in some diff formats.
   value = value.split("\t")[0] ?? value;
   if (value === "/dev/null") return null;
@@ -110,12 +143,12 @@ export function parseUnifiedDiff(patch: string): DiffFile[] {
       continue;
     }
     if (line.startsWith("rename from ")) {
-      file.oldPath = line.slice("rename from ".length);
+      file.oldPath = unquoteGitPath(line.slice("rename from ".length));
       file.status = "renamed";
       continue;
     }
     if (line.startsWith("rename to ")) {
-      file.path = line.slice("rename to ".length);
+      file.path = unquoteGitPath(line.slice("rename to ".length));
       file.status = "renamed";
       continue;
     }

@@ -105,6 +105,24 @@ deleted file mode 100644
     expect(file.hunks[0]!.lines[0]).toEqual({ type: "del", content: "bye", oldLine: 1, newLine: null });
   });
 
+  it("decodes git C-quoted octal paths and quoted renames", () => {
+    const patch = [
+      'diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"',
+      '--- "a/caf\\303\\251.txt"',
+      '+++ "b/caf\\303\\251.txt"',
+      "@@ -1 +1 @@",
+      "-old",
+      "+new",
+      'diff --git "a/old name.txt" "b/new name.txt"',
+      "similarity index 100%",
+      'rename from "old name.txt"',
+      'rename to "new name.txt"',
+    ].join("\n");
+    const files = parseUnifiedDiff(patch);
+    expect(files.map((file) => file.path)).toEqual(["café.txt", "new name.txt"]);
+    expect(files[1]).toMatchObject({ status: "renamed", oldPath: "old name.txt" });
+  });
+
   it("parses pure renames without hunks", () => {
     const patch = `diff --git a/old.txt b/new.txt
 similarity index 100%

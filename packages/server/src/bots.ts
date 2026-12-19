@@ -62,6 +62,9 @@ export function extractSlackTask(payload: Record<string, unknown>): { kind: "cha
   const type = String(event.type ?? "");
   if (type !== "app_mention" && type !== "message") return null;
   if (event.subtype || event.bot_id) return null;
+  // Channel messages are handled by app_mention; regular message events are for DMs only,
+  // so subscribing to both events does not start two runs for one mention.
+  if (type === "message" && event.channel_type !== "im") return null;
   const text = typeof event.text === "string" ? cleanTask(event.text) : "";
   if (!text) return null;
   return { kind: "task", task: text, user: typeof event.user === "string" ? event.user : undefined };
@@ -71,6 +74,10 @@ export function extractSlackTask(payload: Record<string, unknown>): { kind: "cha
 export function extractLinearTask(payload: Record<string, unknown>): string | null {
   const data = asRecord(payload.data);
   const type = String(payload.type ?? "");
+  // Only newly created issues/comments start work; edits, removals and state changes do not.
+  if (payload.action !== undefined && payload.action !== "create") return null;
+  const actor = asRecord(payload.actor);
+  if (actor.type === "application" || actor.type === "bot") return null;
   if (type === "Comment") {
     const body = typeof data.body === "string" ? cleanTask(data.body) : "";
     return body || null;
@@ -87,6 +94,8 @@ export function extractLinearTask(payload: Record<string, unknown>): string | nu
 /** Extract a task from a GitHub issues or issue_comment webhook. */
 export function extractGitHubTask(eventName: string, payload: Record<string, unknown>): string | null {
   const action = String(payload.action ?? "");
+  const sender = asRecord(payload.sender);
+  if (sender.type === "Bot") return null;
   if (eventName === "issues") {
     if (action !== "opened") return null;
     const issue = asRecord(payload.issue);
@@ -96,6 +105,8 @@ export function extractGitHubTask(eventName: string, payload: Record<string, unk
   }
   if (eventName === "issue_comment" && action === "created") {
     const comment = asRecord(payload.comment);
+    const commentUser = asRecord(comment.user);
+    if (commentUser.type === "Bot") return null;
     const body = typeof comment.body === "string" ? comment.body : "";
     if (!/@berth\b|\/berth\b/i.test(body)) return null;
     const task = cleanTask(body);
@@ -115,7 +126,7 @@ export class BotService {
     private readonly store: Store,
     private readonly bus: EventBus,
     private readonly config: ServerConfig,
-    private readonly workspaces: WorkspaceService,
+    readonly workspaces: WorkspaceService,
     private readonly integrations: IntegrationsService,
   ) {
     this.bus.onType("session", (event) => {
@@ -128,8 +139,7 @@ export class BotService {
 
   /** Mark runs that were in flight when the server stopped as failed. */
   reconcileOnStartup(): void {
-    for (const run of this.store.listBotRuns(undefined, 500)) {
-      if (run.status !== "running") continue;
+    for (const run of this.store.listRunningBotRuns()) {
       const reason = "Server restarted while the bot run was in progress.";
       if (run.workspace_id) {
         const sessions = this.store.listSessions(run.workspace_id);
@@ -378,7 +388,7 @@ export class BotService {
 
   private async finishRunForSession(session: SessionRow): Promise<void> {
     if (!session.workspace_id) return;
-    const pending = this.store.listBotRuns(undefined, 200).find((run) => run.workspace_id === session.workspace_id && run.status === "running");
+    const pending = this.store.listRunningBotRuns().find((run) => run.workspace_id === session.workspace_id);
     if (!pending) return;
     // Only the latest session for the bot workspace controls the run.
     const sessions = this.store.listSessions(session.workspace_id);

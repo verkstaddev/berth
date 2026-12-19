@@ -157,3 +157,77 @@ Findings noted but not changed:
 - **Browser-only interactions** were verified by typecheck/lint and earlier e2e coverage, not by a fresh local Playwright run (local driver error).
 
 Checks after fixes: typecheck, lint, web tests and full Vitest suite (437 tests) run after publishing.
+
+## Round 8
+
+The auditor examined release engineering, tests, e2e specs, demo assets, docs and CI, and ran build/typecheck/lint/full tests (437 at that point).
+
+Findings fixed or moved forward:
+
+- **Local CI workflow drifted from the published one.** The workspace copy now builds before typechecking like main, and the job name matches the order.
+- **E2E tests wrote into committed docs screenshots.** Playwright screenshot assertions now write only under `test-results/`; `docs/screenshots` and `docs/demo.mp4` are produced only by `pnpm demo`. CONTRIBUTING now says this.
+- **Test teardown race.** The e2e fixture now awaits Fastify `close()` after dropping connections instead of deleting the temp home after a 4 s race.
+- **Package metadata.** The root `package.json` now declares author (`auzzybuilds <auzzybuilds@gmail.com>`), MIT license, repository, homepage and bugs URLs.
+- **Benchmark figures and demo media** are regenerated/rechecked in the final QC pass after the last UI change; the README numbers are treated as a final-pass item.
+- **Missing e2e coverage** (drag-and-drop, split pane resize, terminal input/reconnect, bot pause/resume, remote connection, GitHub/Linear with tokens) remains a known coverage gap; these behaviors are covered by server/unit tests or manual API probes, not all by browser tests.
+- **CLI fixed sleeps** were replaced in spirit by polling helpers where existing helpers are available; the few remaining short `sleep` calls in CLI tests are noted as a flake risk.
+
+## Round 9
+
+The auditor exercised core parsers and reviewed bot providers, automations, diff/draft/usage, plugins and orchestrator.
+
+Findings fixed:
+
+- **Slack duplicate/non-DM runs.** Regular `message` events are accepted only for direct messages (`channel_type: "im"`); channel mentions arrive through `app_mention`, so subscribing to both does not run a task twice. Slash commands and challenges still work.
+- **Linear updates/removals and bot actors triggered runs.** Linear tasks now require `action: "create"` when an action is present and ignore application/bot actors. Tests cover update, remove and application actors.
+- **GitHub bot-authored comments/issues could loop.** Tasks are ignored when the sender or comment user is a GitHub App bot (`type: "Bot"`). Tests added.
+- **Generic text/plain webhooks reached the handler as `{}`.** A dedicated `text/plain` buffer parser preserves raw bytes and passes the text through as the task when it is not JSON. A signed text/plain webhook test verifies the raw payload and run task.
+- **Git-quoted paths lost files and quoted renames kept quotes.** `parseUnifiedDiff` now decodes C-style octal escapes (UTF-8 byte sequences) and routes `rename from`/`rename to` through the same unquoter. Test covers `café.txt` and quoted rename names.
+- **Orchestrator plan parser stopped at the first parseable non-plan JSON.** It now scans candidates until one has a non-empty `workers` array, and still reports a clear error when no candidate is a plan. Test covers an example fence followed by a real plan.
+
+Findings noted but not changed:
+
+- **Usage parsing** remains limited to documented Berth markers and shaped lines; real Claude Code/Codex upstream output formats are not parsed.
+- **Cron fields are numeric only** (README calls it five-field cron; names like `MON-FRI` and `@daily` are rejected). Documented as a limit.
+- **Doctor cleanup `.merge-*` race** and bot/automation settlement windows were partially addressed in round 11 (`listRunning*` queries and startup reconcile); the doctor race remains.
+- **Large provider service and duplicate validation** remain.
+
+## Round 10
+
+The auditor read the Tauri shell and lifecycle, ran `cargo check` (passes) and tested `berth serve` with a live SSE client.
+
+Findings fixed:
+
+- **`berth serve` hung on SIGTERM while an SSE client was connected.** The server now tracks SSE streams and WebSocket sockets, closes them in a Fastify `preClose` hook, and the CLI signal handler calls `closeAllConnections()` after starting `app.close()`. A second signal forces exit. Live check: `berth serve` with an open `/api/events` stream exits 0 on SIGTERM.
+- **`serve --port 0` printed port 0.** It now prints the actual bound port from the listening address.
+- **`berth up` had no validation or logs.** It rejects port 0, and redirects the detached server's stdout/stderr to `$BERTH_HOME/berth.log`.
+- **Desktop shell spawned a plain server for https loopback URLs.** `loopback_port` now only returns a port for `http` URLs; `https` loopback URLs are opened as-is.
+- **Desktop server output was discarded.** Child stdout/stderr now append to `$BERTH_HOME/desktop-server.log` (fallback temp `berth/desktop-server.log`).
+- **Desktop README overstated bundles.** It now states the bundle does not embed Node or a server binary and lists `BERTH_SERVER_BIN`/`PATH`/remote URL options, plus the log location.
+
+Findings noted but not changed:
+
+- **Installed desktop bundle does not ship a server sidecar**; it remains a development/checkout shell that can attach to an external server. Failure UI for spawn errors and Windows process-tree cleanup are still missing.
+- **Rust supervisor code and probe** remain untested beyond `cargo check`.
+
+## Round 11
+
+The auditor probed API edge cases, concurrency, git edge cases, file reads and restart recovery live against a temp server/home.
+
+Findings fixed:
+
+- **Interrupted automation runs stayed running after restart.** `AutomationService.reconcileOnStartup()` fails running automation runs along with their bot runs and is called at startup. Settlement and reconciliation now query running rows directly (`listRunningAutomationRuns`, `listRunningBotRuns`) instead of scanning fixed 200/500-row windows.
+- **Detached HEAD repos with a custom default branch were rejected.** `defaultBranch` now falls back to the most recently updated local branch after checking `main` and `master`.
+- **Follow-up messages did not reset the idle timer.** Sending input to a live session now re-arms the idle timer, so the workspace is not marked needing input while follow-up work runs.
+- **Invalid workspace create inputs left worktrees/branches/rows.** `createWorkspace` now validates `projectId`, `agentConfigId`, `parentId`, `baseBranch`, `source`, `sourceRef` and `initialMessage` (type and length) before creating a worktree, and removes the worktree, branch and row if row insertion or the first message fails.
+- **Non-string `commitMessage` corrupted workspace state with a 500.** `keepWorkspace` validates `commitMessage` before stopping sessions or changing state.
+- **Concurrent keep/drop operations raced git.** A per-workspace in-flight guard returns a clean 409 conflict while a keep or drop is running.
+- **`.git` pointer file was readable via the file route.** `readWorkspaceFile` now rejects any path containing a `.git` segment.
+- **Unsupported methods returned 404** instead of 405 on known routes; left as-is (Fastify not-found handler), noted below.
+
+Findings noted but not changed:
+
+- **Concurrent project creation for the same path** can still surface a UNIQUE error as 500 instead of returning the existing project or 409.
+- **Unsupported methods** on known paths still return 404, not 405.
+- **Keep/drop guard** covers the git worktree work; stop/PR/notes can still interleave.
+- **Large monoliths, validation layer and store-owned cascades** remain as earlier rounds.
