@@ -291,22 +291,42 @@ export class WorkspaceService {
     if (projectWorkspaces.some((workspace) => workspace.state !== "kept" && workspace.state !== "dropped")) {
       throw new ConflictError("Project still has active workspaces. Keep or drop them before removing the project.");
     }
-    // Closed workspaces and their history belong to the project; removing the
-    // empty project removes that history too so no rows point at a missing project.
+    // Closed workspaces, their history, bots, automations and orchestrations
+    // belong to the project. Removing the project removes all of them so no
+    // row points at a missing project or an orphaned bot.
     const db = this.store.db;
+    const botIds = (db.prepare("SELECT id FROM bots WHERE project_id = ?").all(id) as { id: string }[]).map((bot) => bot.id);
     db.exec("BEGIN");
     try {
+      for (const botId of botIds) {
+        const automations = db.prepare("SELECT id FROM automations WHERE bot_id = ?").all(botId) as { id: string }[];
+        for (const automation of automations) {
+          db.prepare("DELETE FROM automation_runs WHERE automation_id = ?").run(automation.id);
+        }
+        db.prepare("DELETE FROM automations WHERE bot_id = ?").run(botId);
+        db.prepare("DELETE FROM bot_runs WHERE bot_id = ?").run(botId);
+        db.prepare("DELETE FROM bots WHERE id = ?").run(botId);
+      }
+      const orchestrations = db.prepare("SELECT id FROM orchestrations WHERE project_id = ?").all(id) as { id: string }[];
+      for (const orchestration of orchestrations) {
+        db.prepare("DELETE FROM orchestration_workers WHERE orchestration_id = ?").run(orchestration.id);
+        db.prepare("DELETE FROM orchestrations WHERE id = ?").run(orchestration.id);
+      }
       for (const workspace of projectWorkspaces) {
         for (const table of ["session_chunks", "messages", "sessions", "review_notes", "usage_snapshots"]) {
           db.prepare(`DELETE FROM ${table} WHERE workspace_id = ?`).run(workspace.id);
         }
         db.prepare("DELETE FROM workspaces WHERE id = ?").run(workspace.id);
+        fs.rmSync(path.join(this.config.attachmentsDir, workspace.id), { recursive: true, force: true });
       }
       db.prepare("DELETE FROM projects WHERE id = ?").run(id);
       db.exec("COMMIT");
     } catch (error) {
       db.exec("ROLLBACK");
       throw error;
+    }
+    for (const botId of botIds) {
+      fs.rmSync(path.join(this.config.botsDir, botId), { recursive: true, force: true });
     }
   }
 
@@ -478,6 +498,7 @@ export class WorkspaceService {
         commitMessage: commitMessage?.trim() || undefined,
         title: workspace.title,
       });
+      fs.rmSync(path.join(this.config.attachmentsDir, workspace.id), { recursive: true, force: true });
       const updated = this.store.updateWorkspace(id, {
         state: "kept",
         needs_reason: null,
@@ -519,6 +540,7 @@ export class WorkspaceService {
       if (error instanceof GitKeepError || error instanceof PathSafetyError || error instanceof GitError) throw new AppError(409, message);
       throw error;
     }
+    fs.rmSync(path.join(this.config.attachmentsDir, workspace.id), { recursive: true, force: true });
     const updated = this.store.updateWorkspace(id, { state: "dropped", needs_reason: null, updated_at: nowIso() });
     if (!updated) throw new NotFoundError("Workspace not found");
     this.bus.emit({ type: "workspace", workspace: updated });

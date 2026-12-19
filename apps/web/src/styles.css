@@ -36,9 +36,9 @@
   --border-strong: rgba(35, 45, 50, 0.26);
   --text: #1d2a30;
   --muted: #586b73;
-  --faint: #7f9198;
-  --accent: #c7522b;
-  --accent-2: #a83e1c;
+  --faint: #5f7178;
+  --accent: #a8411d;
+  --accent-2: #8f3617;
   --accent-contrast: #ffffff;
   --teal: #0d857d;
   --green: #177a4a;
@@ -1655,6 +1655,18 @@ textarea::placeholder {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.pane-tab-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane-tab-view.is-hidden {
+  display: none;
 }
 
 .panel-empty {
@@ -3373,6 +3385,13 @@ textarea::placeholder {
 .bot-detail-head code {
   font-family: var(--mono);
   font-size: 11px;
+}
+
+.bot-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
 }
 
 .bot-run-row {

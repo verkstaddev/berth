@@ -394,6 +394,7 @@ describe("agent session lifecycle", () => {
     expect((await post(ctx.server, `/api/workspaces/${workspace.id}/attachments`, { name: "x.png", dataBase64: "" })).status).toBe(400);
     expect((await post(ctx.server, `/api/workspaces/${workspace.id}/attachments`, { name: "x.png" })).status).toBe(400);
     await post(ctx.server, `/api/workspaces/${workspace.id}/drop`, {});
+    expect(fs.existsSync(path.dirname(response.body.path))).toBe(false);
     expect((await post(ctx.server, `/api/workspaces/${workspace.id}/attachments`, { name: "x.png", dataBase64: data })).status).toBe(409);
   });
 

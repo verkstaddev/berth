@@ -184,11 +184,18 @@ export function WorkspaceView({ workspace, agents, connectionLabel, onWorkspaceU
 
   const stop = async (): Promise<void> => {
     setError(null);
-    const result = await api<{ workspace: Workspace }>(`/api/workspaces/${workspace.id}/stop`, { method: "POST", body: {} });
-    onWorkspaceUpdated(result.workspace);
-    flash("Agent stopped.");
-    await loadDetail();
-    if (activeSessionId) await fetchSession(activeSessionId);
+    setBusy("stop");
+    try {
+      const result = await api<{ workspace: Workspace }>(`/api/workspaces/${workspace.id}/stop`, { method: "POST", body: {} });
+      onWorkspaceUpdated(result.workspace);
+      flash("Agent stopped.");
+      await loadDetail();
+      if (activeSessionId) await fetchSession(activeSessionId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not stop the agent");
+    } finally {
+      setBusy(null);
+    }
   };
 
   const keep = async (mode: "merge" | "branch"): Promise<void> => {
@@ -294,6 +301,7 @@ export function WorkspaceView({ workspace, agents, connectionLabel, onWorkspaceU
             onSend={send}
             onStop={stop}
             injected={injected && injected.paneId === pane.id ? injected : null}
+            onInjectedConsumed={() => setInjected(null)}
           />
         );
       case "terminal":
@@ -398,7 +406,14 @@ export function WorkspaceView({ workspace, agents, connectionLabel, onWorkspaceU
           )}
         </div>
         <div className="pane-body" role="tabpanel" data-tab={activeKind}>
-          {active ? renderTab(pane, active.kind) : null}
+          {active ? (
+            <>
+              {pane.tabs.some((tab) => tab.kind === "chat") && (
+                <div className={`pane-tab-view ${activeKind === "chat" ? "" : "is-hidden"}`}>{renderTab(pane, "chat")}</div>
+              )}
+              {activeKind !== "chat" && <div className="pane-tab-view">{renderTab(pane, activeKind)}</div>}
+            </>
+          ) : null}
         </div>
       </div>
     );

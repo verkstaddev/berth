@@ -45,3 +45,46 @@ Findings noted but not changed:
 - **Module sizes and duplicated helpers** remain as explained in round 1.
 
 Checks after fixes: focused Vitest run (125 tests across the changed files), `pnpm typecheck`, `pnpm lint`. Full suite and end-to-end run reported at final QC.
+
+## Round 3
+
+The auditor started the server with a temporary data folder and exercised bot, automation, project deletion and webhook flows live, plus source review of runner, orchestrator, file/attachment routes, service worker and CLI.
+
+Findings fixed:
+
+- **Automation runs stayed `running` forever.** Automation runs now settle when their shared bot run finishes: a `bot_run` event listener copies the final status (`completed`, `failed` or `needs_input`) and error onto matching running automation runs and emits an automation event. A catch-up check covers agents that finish before the bot run's workspace id is recorded. Tests cover completed and needs-input automation runs.
+- **Paused bots were not enforced consistently.** `runBot` now refuses to start a paused bot (409). Schedule ticks skip paused or missing bots, and the webhook handlers already refused them. New tests cover manual-run refusal, schedule skipping and resuming. The Bots panel now has Pause/Resume buttons, shows the enabled or paused state, and disables "Run bot" while paused.
+- **Deleting a bot left runs behind and generic webhooks ignored the provider.** `deleteBot` now deletes that bot's automations, automation runs and bot runs in one transaction, and a test verifies the panel lists no orphan runs. Generic webhooks now return 404 for a bot configured for another provider (tested with a Slack bot).
+- **Deleting a project orphaned bots and related rows.** Project deletion now removes its bots, bot folders, automations, automation and bot runs, orchestrations and workers along with closed workspaces and their history, all inside the existing project transaction. A test keeps a bot workspace, deletes the project and checks that bots, runs, automations and workspaces are gone.
+- **Lost notification when a toast was visible.** The needs-you notification effect no longer skips alerts while a toast is shown.
+- **Token wording for SSE.** SECURITY.md now states that HTTP routes and SSE use the Authorization header, while WebSocket sessions also accept a query token because browser WebSocket clients cannot set headers.
+
+Findings noted but not changed:
+
+- **Module sizes and duplicated helpers** remain as in earlier rounds; raw SQL in `deleteProject` is still in the service rather than the store.
+- **Orchestration references during project deletion** are cascaded; no new test creates an orchestration before deleting its project.
+
+Checks after fixes: `pnpm typecheck`, `pnpm lint`, full Vitest suite (436 tests), plus the focused bots/automations file (40 tests).
+
+## Round 4
+
+The auditor reviewed the frontend, PWA, design-mode protocol, terminal stream and attachment handling, and probed the built server (manifest, service worker, design script, hostile origin, preview SSRF, attachment after drop). Playwright was unavailable locally, so browser-only findings came from code inspection.
+
+Findings fixed:
+
+- **Chat drafts and attachments were lost on tab switches, and injected prompts replayed.** Panes that include a Chat tab keep the Chat panel mounted and hide it when another tab is active, so unsent text, uploaded attachments and drag state survive switching to Diff, Files, Terminal or Browser. Injected prompts now report back when consumed and are cleared, so a design pick or file prompt is added once. Panes without a Chat tab do not mount it.
+- **Attachments were never cleaned up.** Kept, dropped and project-deleted workspaces now remove their `$BERTH_HOME/attachments/<workspaceId>` folder. A lifecycle test checks the folder is gone after drop.
+- **Design-pick message spoofing.** The browser panel now accepts `berth:design-pick` messages only while design mode is on for the current preview, in addition to the iframe source check. Scripts in the preview page cannot inject text when design mode is off.
+- **PWA notifications, shell cache and manifest.** Installed PWAs use `ServiceWorkerRegistration.showNotification` when available, falling back to page `Notification`. The service worker caches only successful navigation responses for the offline shell, pre-caches the maskable icon, and bumps its cache name. The manifest now has an `id`.
+- **Header Stop errors.** The Stop action now tracks busy state and reports failures in the workspace error banner instead of leaving an unhandled rejection.
+- **SSE retry after 401 and terminal reconnect.** The event stream stops reconnecting once the server answers 401 and shows the auth gate. The terminal WebSocket reconnects after unexpected closes (except a policy refusal), retrying every 1.5 s and replaying the session output.
+- **Quick open keyboard handling and daylight contrast.** Quick open handles Escape anywhere while open and scrolls the active option into view. Daylight theme `--faint`, `--accent` and `--accent-2` were darkened to meet small-text contrast on the light surfaces.
+- **CI typecheck order.** The CI quality job ran `pnpm typecheck` before building workspace packages, which fails on a fresh checkout where `@berth/core` has no built types. The job now builds before typechecking.
+
+Findings noted but not changed:
+
+- **Shared request/modal machinery and large modules** remain a known quality gap: panels still own their loading/error state and the PR dialog still duplicates modal markup.
+- **Preview protocol split**: SSRF checks stay in the server route, while picking stays in the panel; the pick gate is now on the panel side.
+- **Modal focus trapping and keyboard pane resizing** were not added.
+
+Checks after fixes: `pnpm typecheck`, `pnpm lint`, full Vitest suite (437 tests); target to verify after publishing.

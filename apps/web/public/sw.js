@@ -1,8 +1,8 @@
 /* Berth service worker: caches the app shell so the installed PWA opens
    quickly and shows a clear offline page. API, WebSocket and event streams
    are never cached. */
-const CACHE = "berth-shell-v1";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png"];
+const CACHE = "berth-shell-v2";
+const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -34,8 +34,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put("/index.html", copy)).catch(() => undefined);
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE).then((cache) => cache.put("/index.html", copy)).catch(() => undefined);
+          }
           return response;
         })
         .catch(() => caches.match("/index.html").then((cached) => cached || offlinePage())),

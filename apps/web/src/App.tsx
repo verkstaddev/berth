@@ -170,7 +170,10 @@ export default function App() {
       try {
         const response = await fetch(apiUrl("/api/events"), { headers: authHeaders(), signal: controller.signal });
         if (!response.ok) {
-          if (response.status === 401) setAuthRequired(true);
+          if (response.status === 401) {
+            setAuthRequired(true);
+            return;
+          }
           throw new Error(`SSE HTTP ${response.status}`);
         }
         const reader = response.body?.getReader();
@@ -257,17 +260,31 @@ export default function App() {
     if (previous) {
       for (const workspace of needs) {
         const before = previous.get(workspace.id);
-        if (before && before !== "needs_input" && permission === "granted" && !toast) {
-          try {
-            new Notification(`Berth: ${workspace.title}`, { body: workspace.needs_reason ?? "Agent needs you.", tag: workspace.id });
-          } catch {
-            // Notification construction can fail on some browsers; the badge still updates.
-          }
+        if (before && before !== "needs_input" && permission === "granted") {
+          const title = `Berth: ${workspace.title}`;
+          const options = { body: workspace.needs_reason ?? "Agent needs you.", tag: workspace.id };
+          void (async () => {
+            try {
+              // Installed PWAs on Android need the service worker to show notifications.
+              const registration = await navigator.serviceWorker?.getRegistration();
+              if (registration?.showNotification) {
+                await registration.showNotification(title, options);
+                return;
+              }
+            } catch {
+              // Fall back to the page Notification API below.
+            }
+            try {
+              new Notification(title, options);
+            } catch {
+              // Notification construction can fail on some browsers; the badge still updates.
+            }
+          })();
         }
       }
     }
     previousStates.current = new Map(workspaces.map((workspace) => [workspace.id, workspace.state]));
-  }, [workspaces, loaded, permission, toast]);
+  }, [workspaces, loaded, permission]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {

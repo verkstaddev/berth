@@ -15,6 +15,7 @@ interface ChatPanelProps {
   onSend: (content: string, attachments: string[]) => Promise<void>;
   onStop: () => Promise<void>;
   injected: { text: string; nonce: number } | null;
+  onInjectedConsumed?: (nonce: number) => void;
 }
 
 function MessageView({ message }: { message: Message }) {
@@ -48,7 +49,7 @@ function MessageView({ message }: { message: Message }) {
   );
 }
 
-export function ChatPanel({ workspace, agents, agentId, onAgentChange, detail, loading, onSend, onStop, injected }: ChatPanelProps) {
+export function ChatPanel({ workspace, agents, agentId, onAgentChange, detail, loading, onSend, onStop, injected, onInjectedConsumed }: ChatPanelProps) {
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -56,6 +57,8 @@ export function ChatPanel({ workspace, agents, agentId, onAgentChange, detail, l
   const [dragging, setDragging] = useState(false);
   const [stopping, setStopping] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const onInjectedConsumedRef = useRef(onInjectedConsumed);
+  onInjectedConsumedRef.current = onInjectedConsumed;
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
 
@@ -72,6 +75,7 @@ export function ChatPanel({ workspace, agents, agentId, onAgentChange, detail, l
         return `${current}${separator}${injected.text}`;
       });
       inputRef.current?.focus();
+      onInjectedConsumedRef.current?.(injected.nonce);
     }
   }, [injected]);
 

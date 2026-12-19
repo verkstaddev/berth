@@ -156,6 +156,21 @@ export function BotsPanel({ projects, agents, onBack, onOpenWorkspace, onOpenSet
     }
   };
 
+  const toggleBot = async (bot: Bot): Promise<void> => {
+    setBusy("toggle-bot");
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api<{ bot: Bot }>(`/api/bots/${bot.id}`, { method: "PATCH", body: { enabled: !bot.enabled } });
+      setNotice(result.bot.enabled ? `Bot "${bot.name}" resumed. Webhooks, schedules and manual runs work again.` : `Bot "${bot.name}" paused. Webhooks and schedules skip it.`);
+      await load(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update the bot");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const deleteBot = async (bot: Bot): Promise<void> => {
     if (!window.confirm(`Delete bot "${bot.name}" and its Markdown files?`)) return;
     try {
@@ -356,19 +371,24 @@ export function BotsPanel({ projects, agents, onBack, onOpenWorkspace, onOpenSet
                     <div>
                       <h2>{selected.name}</h2>
                       <p className="muted">
-                        {selected.provider} · webhook <code>{selected.webhook_url}</code> · {selected.has_webhook_secret ? "signing secret set" : "no signing secret"}
+                        {selected.provider} · {selected.enabled ? "enabled" : "paused"} · webhook <code>{selected.webhook_url}</code> · {selected.has_webhook_secret ? "signing secret set" : "no signing secret"}
                       </p>
                     </div>
-                    <button type="button" className="btn btn-danger btn-small" onClick={() => void deleteBot(selected)}>
-                      <Icon name="trash" size={13} /> Delete bot
-                    </button>
+                    <div className="bot-detail-actions">
+                      <button type="button" className="btn btn-ghost btn-small" onClick={() => void toggleBot(selected)} disabled={busy !== null}>
+                        <Icon name={selected.enabled ? "stop" : "refresh"} size={13} /> {selected.enabled ? "Pause bot" : "Resume bot"}
+                      </button>
+                      <button type="button" className="btn btn-danger btn-small" onClick={() => void deleteBot(selected)}>
+                        <Icon name="trash" size={13} /> Delete bot
+                      </button>
+                    </div>
                   </div>
                   <div className="bot-run-row">
                     <label>
                       Run now with task
                       <input value={runTask} onChange={(event) => setRunTask(event.target.value)} placeholder="What should the bot do?" />
                     </label>
-                    <button type="button" className="btn btn-primary btn-small" onClick={() => void runBot()} disabled={busy === "run-bot" || !runTask.trim()}>
+                    <button type="button" className="btn btn-primary btn-small" onClick={() => void runBot()} disabled={busy === "run-bot" || !runTask.trim() || !selected.enabled}>
                       <Icon name="send" size={13} /> {busy === "run-bot" ? "Starting…" : "Run bot"}
                     </button>
                   </div>

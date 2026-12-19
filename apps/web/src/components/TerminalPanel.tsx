@@ -16,10 +16,13 @@ export function TerminalPanel({ sessionId, sessionTitle }: TerminalPanelProps) {
   const [connected, setConnected] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !sessionId) return undefined;
+    let disposed = false;
+    let retryTimer: number | null = null;
     setError(null);
     const terminal = new Terminal({
       cursorBlink: true,
@@ -43,6 +46,7 @@ export function TerminalPanel({ sessionId, sessionTitle }: TerminalPanelProps) {
     const socket = new WebSocket(wsUrl(sessionId));
     socket.onopen = () => {
       setConnected(true);
+      setError(null);
       try {
         fit.fit();
       } catch {
@@ -65,10 +69,19 @@ export function TerminalPanel({ sessionId, sessionTitle }: TerminalPanelProps) {
         // Ignore malformed frames.
       }
     };
-    socket.onerror = () => setError("The terminal stream closed. Check that the server is reachable.");
+    socket.onerror = () => {
+      if (!disposed) setError("The terminal stream closed. Reconnecting…");
+    };
     socket.onclose = (event) => {
       setConnected(false);
-      if (event.code !== 1000 && event.code !== 1005) setError(event.reason || "The terminal stream closed.");
+      if (disposed) return;
+      if (event.code === 1000 || event.code === 1005) return;
+      if (event.code === 1008) {
+        setError(event.reason || "The terminal stream was refused. Check the access token.");
+        return;
+      }
+      setError(event.reason || "The terminal stream closed. Reconnecting…");
+      retryTimer = window.setTimeout(() => setAttempt((current) => current + 1), 1500);
     };
     const disposable = terminal.onData((data) => {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "input", data }));
@@ -83,6 +96,8 @@ export function TerminalPanel({ sessionId, sessionTitle }: TerminalPanelProps) {
     observer.observe(host);
 
     return () => {
+      disposed = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
       observer.disconnect();
       disposable.dispose();
       socket.onopen = null;
@@ -92,7 +107,7 @@ export function TerminalPanel({ sessionId, sessionTitle }: TerminalPanelProps) {
       socket.close();
       terminal.dispose();
     };
-  }, [sessionId]);
+  }, [sessionId, attempt]);
 
   if (!sessionId) {
     return (

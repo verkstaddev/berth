@@ -305,12 +305,24 @@ export function QuickOpen({ items, onClose }: QuickOpenProps) {
     return items.filter((item) => `${item.label} ${item.subtitle} ${item.state ?? ""}`.toLowerCase().includes(needle));
   }, [items, query]);
 
+  const listRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
   useEffect(() => {
     setIndex(0);
   }, [query]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  useEffect(() => {
+    listRef.current?.querySelector(".quick-item.is-active")?.scrollIntoView({ block: "nearest" });
+  }, [index]);
 
   const choose = (item: QuickOpenItem | undefined): void => {
     if (!item) return;
@@ -346,7 +358,7 @@ export function QuickOpen({ items, onClose }: QuickOpenProps) {
           />
           <kbd>Esc</kbd>
         </div>
-        <div className="quick-list" role="listbox" aria-label="Quick open results">
+        <div className="quick-list" role="listbox" aria-label="Quick open results" ref={listRef}>
           {filtered.length === 0 && <div className="empty-hint">Nothing matches “{query}”.</div>}
           {filtered.map((item, itemIndex) => (
             <button

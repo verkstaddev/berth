@@ -5,7 +5,7 @@
 [![CI](https://github.com/auzzybuilds/berth/actions/workflows/ci.yml/badge.svg)](https://github.com/auzzybuilds/berth/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node 24+](https://img.shields.io/badge/node-%3E%3D24-3c873a.svg)](https://nodejs.org/)
-[![Tests](https://img.shields.io/badge/vitest-428%20passing-2ea44f.svg)](#testing)
+[![Tests](https://img.shields.io/badge/vitest-437%20passing-2ea44f.svg)](#testing)
 [![Playwright](https://img.shields.io/badge/playwright-16%20passing-2ea44f.svg)](#testing)
 
 ![Berth dashboard at desktop width with three agents: one working, one needing input, one ready for review](docs/screenshots/dashboard-desktop.png)
@@ -284,13 +284,13 @@ Full details and reporting instructions are in [SECURITY.md](SECURITY.md).
 pnpm typecheck
 pnpm lint
 pnpm build
-pnpm test          # 428 Vitest tests in 17 files
+pnpm test          # 437 Vitest tests in 17 files
 pnpm test:e2e      # 16 Playwright tests (run pnpm build first)
 pnpm demo          # records docs/demo.mp4 and refreshes screenshots
 pnpm benchmark     # writes docs/BENCHMARKS.md
 ```
 
-- **Vitest (428 tests):** core helpers and real temporary git repositories (39 git tests), server API and lifecycle with a fake agent and temp `BERTH_HOME`, bots and automations with fake signed payloads, integrations against local mock GitHub/Linear HTTP servers, auth, streams, usage, machines, plugins, doctor; CLI tests against a real in-process server; web tests for formatting, layout operations, Markdown escaping/XSS safety, themes and design-pick formatting.
+- **Vitest (437 tests):** core helpers and real temporary git repositories (39 git tests), server API and lifecycle with a fake agent and temp `BERTH_HOME`, bots and automations with fake signed payloads, integrations against local mock GitHub/Linear HTTP servers, auth, streams, usage, machines, plugins, doctor; CLI tests against a real in-process server; web tests for formatting, layout operations, Markdown escaping/XSS safety, themes and design-pick formatting.
 - **Playwright (16 tests):** starting an agent from the UI and watching output live, needs-you alert and reply, idle timeout, diff with line note sent back to the agent, drafts, file previews, terminal sharing the session, design mode into the chat prompt, keep branch, keep and merge, drop, orchestration report, bots and automations, integrations/settings/machines empty states, usage, auth gate, phone-width flows, PWA manifest/service worker/icons, and screenshot capture.
 - Tests use real temporary git repos, temporary data folders and the deterministic fake agent. No live tokens, SSH connections or external network calls are needed.
 - CI (`.github/workflows/ci.yml`) runs typecheck, lint, build and tests; `cargo check` for the Tauri shell on Ubuntu 24.04 with the required system packages; and Playwright on Chromium.

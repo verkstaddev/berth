@@ -269,6 +269,98 @@ describe("bots CRUD, Markdown files and runs", () => {
     const memory = await get(ctx.server, `/api/bots/${bot.id}/files/MEMORY.md`);
     expect(memory.body.content).toContain("https://github.com/acme/demo/pull/12");
   });
+
+  it("deletes bot run history, automations and automation runs with a bot", async () => {
+    const { bot } = await makeBot();
+    const started = await post(ctx.server, `/api/bots/${bot.id}/run`, { task: "[file=bot-one.txt] [content=from bot]" });
+    expect(started.status).toBe(202);
+    const botRun = await waitForRun(ctx.server, started.body.run.id, (run) => run.status !== "running");
+    expect(botRun.status).toBe("completed");
+    const automation = await post(ctx.server, "/api/automations", { name: "Bot hook", botId: bot.id, kind: "trigger", event: "webhook", prompt: "Handle it" });
+    const automationRun = await post(ctx.server, `/api/automations/${automation.body.automation.id}/run`, { summary: "Manual", payload: "{}" });
+    expect(automationRun.status).toBe(202);
+    await waitFor(async () => (await get(ctx.server, "/api/bots")).body.runs as any[], (runs) => runs.filter((run) => run.bot_id === bot.id && run.id !== botRun.id).every((run) => run.status !== "running"), {
+      label: "second bot run",
+    });
+    expect((await del(ctx.server, `/api/bots/${bot.id}`)).status).toBe(200);
+    const after = await get(ctx.server, "/api/bots");
+    expect(after.body.bots).toEqual([]);
+    expect(after.body.runs).toEqual([]);
+    const automations = await get(ctx.server, "/api/automations");
+    expect(automations.body.automations).toEqual([]);
+    expect(automations.body.runs).toEqual([]);
+    expect(fs.existsSync(path.join(ctx.server.config.botsDir, bot.id))).toBe(false);
+  });
+
+  it("blocks manual runs of a paused bot, skips its schedules, and resumes cleanly", async () => {
+    const { bot } = await makeBot();
+    const paused = await patch(ctx.server, `/api/bots/${bot.id}`, { enabled: false });
+    expect(paused.status).toBe(200);
+    expect(paused.body.bot.enabled).toBe(0);
+    const blocked = await post(ctx.server, `/api/bots/${bot.id}/run`, { task: "Should not start" });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error).toMatch(/paused/);
+    const schedule = await post(ctx.server, "/api/automations", { name: "Weekdays 9", botId: bot.id, kind: "schedule", cron: "0 9 * * 1-5", prompt: "Morning check" });
+    expect(await ctx.server.automations.tick(new Date(2026, 0, 5, 9, 0, 0))).toBe(0);
+    const resumed = await patch(ctx.server, `/api/bots/${bot.id}`, { enabled: true });
+    expect(resumed.body.bot.enabled).toBe(1);
+    expect(await ctx.server.automations.tick(new Date(2026, 0, 6, 9, 0, 0))).toBe(1);
+    const runs = (await get(ctx.server, `/api/automations/${schedule.body.automation.id}/runs`)).body.runs;
+    expect(runs).toHaveLength(1);
+    await waitForWorkspace(ctx.server, runs[0].workspace_id, ["review"]);
+  });
+
+  it("rejects generic webhooks for bots configured for another provider", async () => {
+    const { bot, secret } = await makeBot({ provider: "slack", webhookSecret: "slack-secret" });
+    const body = JSON.stringify({ text: "hello" });
+    const response = await request(ctx.server, "POST", `/api/webhooks/generic/${bot.id}`, body, {
+      "content-type": "application/json",
+      "x-berth-signature": hmacHex(secret, body),
+    });
+    expect(response.status).toBe(404);
+    expect(response.body.error).toMatch(/Generic webhook/);
+  });
+
+  it("finishes automation runs with the settled bot run status", async () => {
+    const { bot } = await makeBot({ autoPr: false });
+    const completedAutomation = await post(ctx.server, "/api/automations", { name: "Complete run", botId: bot.id, kind: "trigger", event: "webhook", prompt: "Change a file [file=auto-done.txt] [content=done]" });
+    const completedRun = await post(ctx.server, `/api/automations/${completedAutomation.body.automation.id}/run`, { summary: "Go", payload: "{}" });
+    expect(completedRun.status).toBe(202);
+    const settledCompleted = await waitFor(
+      () => get(ctx.server, `/api/automations/${completedAutomation.body.automation.id}/runs`),
+      (result) => result.body.runs[0]?.status === "completed",
+      { timeout: 15_000, label: "completed automation run" },
+    );
+    expect(settledCompleted.body.runs[0]).toMatchObject({ status: "completed" });
+
+    const askAutomation = await post(ctx.server, "/api/automations", { name: "Ask run", botId: bot.id, kind: "trigger", event: "webhook", prompt: "Please [ask]" });
+    const askRun = await post(ctx.server, `/api/automations/${askAutomation.body.automation.id}/run`, { summary: "Go", payload: "{}" });
+    expect(askRun.status).toBe(202);
+    const settledAsk = await waitFor(
+      () => get(ctx.server, `/api/automations/${askAutomation.body.automation.id}/runs`),
+      (result) => result.body.runs[0]?.status === "needs_input",
+      { timeout: 15_000, label: "needs-input automation run" },
+    );
+    expect(settledAsk.body.runs[0]).toMatchObject({ status: "needs_input" });
+  });
+
+  it("removes bots, automations, runs and bot folders when a project is deleted", async () => {
+    const { bot } = await makeBot();
+    const started = await post(ctx.server, `/api/bots/${bot.id}/run`, { task: "[file=project-cascade.txt] [content=cascade]" });
+    const botRun = await waitForRun(ctx.server, started.body.run.id, (run) => run.status !== "running");
+    expect(botRun.status).toBe("completed");
+    await post(ctx.server, "/api/automations", { name: "Cascade hook", botId: bot.id, kind: "trigger", event: "webhook", prompt: "Run" });
+    const workspaceId = started.body.run.workspace_id;
+    expect(workspaceId).toBeTruthy();
+    await waitForWorkspace(ctx.server, workspaceId, ["review"]);
+    const kept = await post(ctx.server, `/api/workspaces/${workspaceId}/keep`, { mode: "branch" });
+    expect(kept.status).toBe(200);
+    expect((await del(ctx.server, `/api/projects/${project.id}`)).status).toBe(200);
+    expect((await get(ctx.server, "/api/bots")).body).toEqual({ bots: [], runs: [] });
+    expect((await get(ctx.server, "/api/automations")).body).toEqual({ automations: [], runs: [] });
+    expect((await get(ctx.server, "/api/workspaces")).body.workspaces).toEqual([]);
+    expect(fs.existsSync(path.join(ctx.server.config.botsDir, bot.id))).toBe(false);
+  });
 });
 
 describe("bot webhooks", () => {

@@ -474,8 +474,20 @@ export class Store {
   }
 
   deleteBot(id: string): void {
-    this.run("DELETE FROM automations WHERE bot_id = ?", id);
-    this.run("DELETE FROM bots WHERE id = ?", id);
+    const automationIds = this.all<{ id: string }>("SELECT id FROM automations WHERE bot_id = ?", id);
+    this.db.exec("BEGIN");
+    try {
+      for (const automation of automationIds) {
+        this.run("DELETE FROM automation_runs WHERE automation_id = ?", automation.id);
+      }
+      this.run("DELETE FROM automations WHERE bot_id = ?", id);
+      this.run("DELETE FROM bot_runs WHERE bot_id = ?", id);
+      this.run("DELETE FROM bots WHERE id = ?", id);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   createBotRun(run: BotRunRow): BotRunRow {
@@ -576,6 +588,22 @@ export class Store {
       run.created_at,
     );
     return run;
+  }
+
+  getAutomationRun(id: string): AutomationRunRow | undefined {
+    return this.get<AutomationRunRow>("SELECT * FROM automation_runs WHERE id = ?", id);
+  }
+
+  updateAutomationRun(id: string, patch: { status?: string; error?: string | null }): AutomationRunRow | undefined {
+    const entries = Object.entries(patch).filter(([key, value]) => (key === "status" || key === "error") && value !== undefined);
+    if (entries.length > 0) {
+      this.run(
+        `UPDATE automation_runs SET ${entries.map(([key]) => `${key} = ?`).join(", ")} WHERE id = ?`,
+        ...entries.map(([, value]) => value as Param),
+        id,
+      );
+    }
+    return this.getAutomationRun(id);
   }
 
   listAutomationRuns(automationId?: string, limit = 50): AutomationRunRow[] {

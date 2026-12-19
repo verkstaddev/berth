@@ -3,7 +3,7 @@ import { cronMatches, isValidCron, minuteKey } from "@berth/core";
 import type { Store } from "./db.js";
 import type { EventBus } from "./events.js";
 import type { BotService } from "./bots.js";
-import type { AutomationRow, AutomationRunRow } from "./types.js";
+import type { AutomationRow, AutomationRunRow, BotRunRow } from "./types.js";
 import { AppError, NotFoundError, asString, newId, nowIso } from "./util.js";
 
 export interface BotsAutomationLink {
@@ -32,7 +32,26 @@ export class AutomationService implements BotsAutomationLink {
   constructor(
     private readonly store: Store,
     private readonly bus: EventBus,
-  ) {}
+  ) {
+    // Automation runs share their workspace with one bot run. When that bot run
+    // settles, copy its final status onto the automation run.
+    this.bus.on((event) => {
+      if (event.type !== "bot_run") return;
+      this.settleForBotRun(event.run as BotRunRow);
+    });
+  }
+
+  private settleForBotRun(botRun: BotRunRow): void {
+    if (!botRun?.workspace_id || botRun.status === "running") return;
+    const status = botRun.status === "needs_input" ? "needs_input" : botRun.status;
+    const pending = this.store
+      .listAutomationRuns(undefined, 500)
+      .filter((run) => run.workspace_id === botRun.workspace_id && run.status === "running");
+    for (const run of pending) {
+      const updated = this.store.updateAutomationRun(run.id, { status, error: botRun.error ?? null });
+      if (updated) this.bus.emit({ type: "automation", run: updated });
+    }
+  }
 
   attachBots(bots: BotService): void {
     this.bots = bots;
@@ -172,10 +191,14 @@ export class AutomationService implements BotsAutomationLink {
       const updatedRun = { ...run, workspace_id: result.workspace?.id ?? result.run.workspace_id ?? null };
       this.store.db.prepare("UPDATE automation_runs SET workspace_id = ? WHERE id = ?").run(updatedRun.workspace_id, run.id);
       this.bus.emit({ type: "automation", run: updatedRun });
-      return { automation: updatedAutomation, run: updatedRun };
+      // The bot run may already have settled (fast agent) before the bot_run
+      // event carried this workspace id. Catch up here as well.
+      const botRun = result.run;
+      if (botRun && botRun.status !== "running" && updatedRun.workspace_id) this.settleForBotRun({ ...botRun, workspace_id: updatedRun.workspace_id });
+      return { automation: updatedAutomation, run: this.store.getAutomationRun(run.id) ?? updatedRun };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.store.db.prepare("UPDATE automation_runs SET status = 'failed', error = ? WHERE id = ?").run(message, run.id);
+      this.store.updateAutomationRun(run.id, { status: "failed", error: message });
       throw error;
     }
   }
@@ -212,6 +235,8 @@ export class AutomationService implements BotsAutomationLink {
       const key = minuteKey(now);
       for (const automation of this.store.listAutomations()) {
         if (automation.enabled !== 1 || automation.kind !== "schedule" || !automation.cron) continue;
+        const bot = this.store.getBot(automation.bot_id);
+        if (!bot || bot.enabled !== 1) continue;
         if (automation.last_minute_key === key) continue;
         let matches = false;
         try {

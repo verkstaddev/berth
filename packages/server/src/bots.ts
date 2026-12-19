@@ -300,6 +300,7 @@ export class BotService {
   // Runs ---------------------------------------------------------------------
   async runBot(botId: string, input: { trigger: string; task: string; context?: string }): Promise<{ run: BotRunRow; workspace: WorkspaceRow | null }> {
     const bot = this.getBot(botId);
+    if (bot.enabled !== 1) throw new AppError(409, "This bot is paused. Resume it before running.");
     const task = (asString(input.task, "task", { required: true, max: 20_000 }) ?? "").trim();
     if (task === "") throw new AppError(400, "Task is required");
     const project = this.workspaces.getProject(bot.project_id);
@@ -530,6 +531,7 @@ export class BotService {
 
   async handleGenericWebhook(botId: string, headers: Record<string, string | string[] | undefined>, rawBody: Buffer, payload: Record<string, unknown>): Promise<WebhookResult> {
     const bot = this.getBot(botId);
+    if (bot.provider !== "generic") throw new AppError(404, "Generic webhook is not configured for this bot");
     const signature = headers["x-berth-signature"];
     const signatureValue = Array.isArray(signature) ? signature[0] : signature;
     // A generic bot webhook can be signed with the bot's own secret or with the

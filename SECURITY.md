@@ -35,10 +35,11 @@ covered by tests:
   `BERTH_HOST` says otherwise. Binding to a non-loopback address without
   `BERTH_TOKEN` is refused by the server configuration.
 - **Bearer token.** When `BERTH_TOKEN` is set, API routes, the SSE stream,
-  WebSocket sessions and the design-mode helper require
-  `Authorization: Bearer <token>` (or a `token` query parameter for browser
-  WebSocket and EventSource clients). Comparisons are timing-safe. The token
-  is never embedded in served HTML or JavaScript.
+  WebSocket sessions and the design-mode helper require a bearer token. HTTP
+  routes and SSE use `Authorization: Bearer <token>`; WebSocket sessions accept
+  the same header or a `token` query parameter because browser WebSocket clients
+  cannot set headers. Comparisons are timing-safe. The token is never embedded
+  in served HTML or JavaScript.
 - **Webhook signatures.** GitHub (`X-Hub-Signature-256`), Slack (`v0` HMAC
   over timestamp and body, with a replay window), Linear (HMAC-SHA256) and
   generic webhooks (`X-Berth-Signature`) are verified with timing-safe

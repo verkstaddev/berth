@@ -2,6 +2,7 @@
   "name": "Berth — agent fleet workspace",
   "short_name": "Berth",
   "description": "Run a fleet of coding agents in parallel git worktrees and control them from desktop, browser and phone.",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

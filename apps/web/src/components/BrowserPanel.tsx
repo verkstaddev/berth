@@ -61,6 +61,10 @@ export function BrowserPanel({ onInsertPrompt }: BrowserPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const designRef = useRef(design);
+  useEffect(() => {
+    designRef.current = design;
+  }, [design]);
 
   const sendDesignMode = (enabled: boolean): void => {
     frameRef.current?.contentWindow?.postMessage({ type: "berth:design-mode", enabled }, "*");
@@ -69,6 +73,8 @@ export function BrowserPanel({ onInsertPrompt }: BrowserPanelProps) {
   useEffect(() => {
     const listener = (event: MessageEvent): void => {
       if (!frameRef.current || event.source !== frameRef.current.contentWindow) return;
+      // Only accept picks while design mode is on, so page scripts cannot inject text at will.
+      if (!designRef.current) return;
       const data = event.data as { type?: string; payload?: DesignPick };
       if (data?.type !== "berth:design-pick" || !data.payload) return;
       onInsertPrompt(`${formatDesignPick(data.payload)}\n`);
