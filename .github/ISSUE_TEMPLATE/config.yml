@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security report
-    url: https://github.com/auzzybuilds/berth/security/advisories/new
+    url: https://github.com/verkstaddev/berth/security/advisories/new
     about: Report a vulnerability privately. Do not open a public issue.
   - name: Contributing guide
-    url: https://github.com/auzzybuilds/berth/blob/main/CONTRIBUTING.md
+    url: https://github.com/verkstaddev/berth/blob/main/CONTRIBUTING.md
     about: Setup, test commands and pull request expectations.

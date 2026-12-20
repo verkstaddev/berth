@@ -188,7 +188,7 @@ Findings fixed or moved forward:
 - **Local CI workflow drifted from the published one.** The workspace copy now builds before typechecking like main, and the job name matches the order.
 - **E2E tests wrote into committed docs screenshots.** Playwright screenshot assertions now write only under `test-results/`; `docs/screenshots` and `docs/demo.mp4` are produced only by `pnpm demo`. CONTRIBUTING now says this.
 - **Test teardown race.** The e2e fixture now awaits Fastify `close()` after dropping connections instead of deleting the temp home after a 4 s race.
-- **Package metadata.** The root `package.json` now declares author (`auzzybuilds <auzzybuilds@gmail.com>`), MIT license, repository, homepage and bugs URLs.
+- **Package metadata.** The root `package.json` now declares author (`verkstaddev <auzzybuilds@gmail.com>`), MIT license, repository, homepage and bugs URLs.
 - **Benchmark figures and demo media** are regenerated/rechecked in the final QC pass after the last UI change; the README numbers are treated as a final-pass item.
 - **Missing e2e coverage** (drag-and-drop, split pane resize, terminal input/reconnect, bot pause/resume, remote connection, GitHub/Linear with tokens) remains a known coverage gap; these behaviors are covered by server/unit tests or manual API probes, not all by browser tests.
 - **CLI fixed sleeps** were replaced in spirit by polling helpers where existing helpers are available; the few remaining short `sleep` calls in CLI tests are noted as a flake risk.

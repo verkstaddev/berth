@@ -2,7 +2,7 @@
 
 **Give every coding agent its own berth.** Berth is a local-first workspace for running a fleet of CLI coding agents in parallel git worktrees. Run Claude Code, Codex, or any command on your own subscription and your own machines, then watch, review, and steer the work from the desktop shell, a browser, or your phone.
 
-[![CI](https://github.com/auzzybuilds/berth/actions/workflows/ci.yml/badge.svg)](https://github.com/auzzybuilds/berth/actions/workflows/ci.yml)
+[![CI](https://github.com/verkstaddev/berth/actions/workflows/ci.yml/badge.svg)](https://github.com/verkstaddev/berth/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node 24+](https://img.shields.io/badge/node-%3E%3D24-3c873a.svg)](https://nodejs.org/)
 [![Tests](https://img.shields.io/badge/vitest-442%20passing-2ea44f.svg)](#testing)
@@ -343,4 +343,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, test expectations and style. P
 
 ## License
 
-MIT © 2026 auzzybuilds. See [LICENSE](LICENSE).
+MIT © 2026 verkstaddev. See [LICENSE](LICENSE).

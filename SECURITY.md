@@ -8,7 +8,7 @@ report them privately.
 
 Do not open a public issue for a vulnerability. Use GitHub's private
 vulnerability reporting for this repository: go to the **Security** tab of
-`auzzybuilds/berth` and choose **Report a vulnerability**. That opens a
+`verkstaddev/berth` and choose **Report a vulnerability**. That opens a
 private advisory visible only to the maintainers.
 
 Please include:

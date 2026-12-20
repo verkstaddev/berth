@@ -7,10 +7,10 @@
     "@playwright/test": "^1.50.1",
     "ffmpeg-static": "^5.2.0"
   },
-  "author": "auzzybuilds <auzzybuilds@gmail.com>",
+  "author": "verkstaddev <auzzybuilds@gmail.com>",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/auzzybuilds/berth.git"
+    "url": "https://github.com/verkstaddev/berth.git"
   }
 }

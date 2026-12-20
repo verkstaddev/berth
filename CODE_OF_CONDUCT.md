@@ -41,7 +41,7 @@ that do not follow this code, and will communicate reasons for moderation
 decisions when appropriate.
 
 If you experience or witness unacceptable behavior, report it privately to the
-maintainer through GitHub (for example, a private message to `auzzybuilds` or
+maintainer through GitHub (for example, a private message to `verkstaddev` or
 a confidential note in a security advisory). Reports will be reviewed promptly
 and handled with discretion. Maintainers are obligated to respect the privacy
 and security of the reporter.

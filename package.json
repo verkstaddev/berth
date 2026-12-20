@@ -28,14 +28,14 @@
     "typescript-eslint": "^8.21.0",
     "vitest": "^3.0.4"
   },
-  "author": "auzzybuilds <auzzybuilds@gmail.com>",
+  "author": "verkstaddev <auzzybuilds@gmail.com>",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/auzzybuilds/berth.git"
+    "url": "https://github.com/verkstaddev/berth.git"
   },
-  "homepage": "https://github.com/auzzybuilds/berth#readme",
+  "homepage": "https://github.com/verkstaddev/berth#readme",
   "bugs": {
-    "url": "https://github.com/auzzybuilds/berth/issues"
+    "url": "https://github.com/verkstaddev/berth/issues"
   }
 }

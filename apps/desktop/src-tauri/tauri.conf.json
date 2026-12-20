@@ -34,8 +34,8 @@
     "category": "DeveloperTool",
     "shortDescription": "Local-first workspace for a fleet of coding agents.",
     "longDescription": "Berth runs CLI coding agents in parallel git worktrees on your own machine. It includes a live chat and terminal, diff review with line notes, a browser panel, bots, schedules, and a phone-friendly web UI. The desktop shell starts or connects to the local Berth server.",
-    "copyright": "Copyright © 2026 auzzybuilds",
-    "publisher": "auzzybuilds",
+    "copyright": "Copyright © 2026 verkstaddev",
+    "publisher": "verkstaddev",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
